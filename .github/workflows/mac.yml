@@ -1,0 +1,18 @@
+name: mac
+on:
+  push:
+    branches: ["claude/**", main]
+permissions:
+  contents: read
+concurrency:
+  group: mac-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  toolchain:
+    runs-on: xcode-27
+    timeout-minutes: 15
+    steps:
+      - run: |
+          sw_vers; uname -m; xcodebuild -version; swift --version
+          ls /Applications | grep -i xcode
+          say -v '?' | grep en_AU || true
