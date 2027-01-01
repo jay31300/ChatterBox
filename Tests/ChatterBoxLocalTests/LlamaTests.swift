@@ -43,18 +43,7 @@ private let useGPU = ProcessInfo.processInfo.environment["CB_CPU_ONLY"] == nil
     }
 
     private func prompt(_ text: String) -> String {
-        """
-        <|im_start|>system
-        Clean up the dictated text. Remove filler words and fix punctuation. Output only the text.<|im_end|>
-        <|im_start|>user
-        \(text)<|im_end|>
-        <|im_start|>assistant
-        <think>
-
-        </think>
-
-
-        """
+        PromptFormat.cleanup1.render(CleanupRequest(transcript: text, deadline: .now))
     }
 
     @Test func guessingAheadDoesNotChangeTheAnswer() async throws {
@@ -62,11 +51,12 @@ private let useGPU = ProcessInfo.processInfo.environment["CB_CPU_ONLY"] == nil
         let text = prompt("um so the meeting is on friday at ten and uh we need to bring the signed contract with us")
         let deadline = ContinuousClock.now + .seconds(120)
         let plain = try await engine.generate(text, stops: [], maxTokens: 80, deadline: deadline, draftTokens: 0) { false }
+        let begin = ContinuousClock.now
         let fast = try await engine.generate(text, stops: [], maxTokens: 80, deadline: deadline) { false }
         #expect(plain.text == fast.text)
         #expect(plain.finishedNaturally && fast.finishedNaturally)
         #expect(fast.reusedPrompt > 0)
-        print("CB-LOCAL tokens \(fast.generated), guessed right \(fast.acceptedDrafts), text: \(fast.text)")
+        print("CB-LOCAL \(begin.duration(to: .now)) tokens \(fast.generated), guessed right \(fast.acceptedDrafts), text: \(fast.text)")
     }
 
     @Test func stopsAtTheDeadline() async throws {

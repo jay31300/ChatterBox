@@ -40,15 +40,22 @@ final class LlamaEngine: @unchecked Sendable {
         _ = Self.start
         var modelSettings = llama_model_default_params()
         modelSettings.n_gpu_layers = useGPU ? -1 : 0
-        guard let model = llama_model_load_from_file(path, modelSettings) else {
+        // An empty device list is the only way to keep llama.cpp off the graphics chip entirely.
+        var noDevices: [ggml_backend_dev_t?] = [nil]
+        let loaded = noDevices.withUnsafeMutableBufferPointer { list in
+            if !useGPU { modelSettings.devices = list.baseAddress }
+            return llama_model_load_from_file(path, modelSettings)
+        }
+        guard let model = loaded else {
             throw ProviderError.notReady("Clean-up model could not be loaded")
         }
         var settings = llama_context_default_params()
         settings.n_ctx = UInt32(contextSize)
         settings.n_batch = UInt32(Self.batchSize)
         settings.n_ubatch = UInt32(Self.batchSize)
-        settings.n_threads = 4
-        settings.n_threads_batch = 4
+        let threads = Int32(min(4, ProcessInfo.processInfo.activeProcessorCount))
+        settings.n_threads = threads
+        settings.n_threads_batch = threads
         settings.offload_kqv = useGPU
         settings.op_offload = useGPU
         // Needed to rewind after a wrong guess on models with sliding-window attention.
