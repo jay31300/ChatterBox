@@ -264,11 +264,11 @@ struct TextPromptTests {
         #expect(CleanupPrompt.build(transcript: "hi", level: .none) == nil)
     }
 
-    @Test func carriesTranscriptVocabularyAndExamples() throws {
+    @Test func carriesTranscriptAndVocabulary() throws {
         let prompt = try #require(CleanupPrompt.build(transcript: "meet siobhan", vocabulary: ["Siobhan"],
                                                       appCategory: .email, level: .light))
         #expect(!CleanupPrompt.version.isEmpty)
-        #expect(prompt.messages.filter { $0.role == .assistant }.count == 4)
+        #expect(prompt.messages.count == 1)
         let last = try #require(prompt.messages.last)
         #expect(last.role == .user)
         #expect(last.content.contains("<vocabulary>\nSiobhan\n</vocabulary>"))

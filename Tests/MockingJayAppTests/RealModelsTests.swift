@@ -25,6 +25,7 @@ private let useGPU = ProcessInfo.processInfo.environment["CB_CPU_ONLY"] == nil
                     // Real time, as from a microphone, then silence until stopped.
                     var position = 0
                     while !Task.isCancelled {
+                        if position >= samples.count { played.withLock { $0 = true } }
                         let end = min(position + 1_600, samples.count)
                         let part = position < end ? Array(samples[position..<end]) : []
                         continuation.yield(AudioChunk(part + Array(repeating: 0, count: 1_600 - part.count)))
@@ -45,6 +46,13 @@ private let useGPU = ProcessInfo.processInfo.environment["CB_CPU_ONLY"] == nil
             }
         }
         private let running = Running()
+        private final class Flag: Sendable {
+            let state = Mutex(false)
+            func withLock(_ body: @Sendable (inout Bool) -> Void) { state.withLock { body(&$0) } }
+        }
+        private let played = Flag()
+        /// A busy machine plays slower than real time, so a fixed wait would cut the recording short.
+        func hasPlayedEverything() -> Bool { played.state.withLock { $0 } }
         init(samples: [Float]) { self.samples = samples }
     }
 
@@ -94,12 +102,17 @@ private let useGPU = ProcessInfo.processInfo.environment["CB_CPU_ONLY"] == nil
 
         let field = Field()
         let history = try HistoryStore(directory: scratch.appending(path: "History"), secrets: MemorySecrets())
+        let microphone = WAVMicrophone(samples: samples)
         let controller = DictationController(
-            dependencies: .init(audio: WAVMicrophone(samples: samples), inserter: field, store: history,
+            dependencies: .init(audio: microphone, inserter: field, store: history,
                                 pipeline: StandardTextPipeline()),
             providers: ProviderChoices(localSpeech: speech, cleanup: cleaner), settings: DictationSettings())
         controller.send(.start(at: .now))
-        try await Task.sleep(for: .milliseconds(samples.count / 16 + 200))
+        let began = ContinuousClock.now
+        while !microphone.hasPlayedEverything(), began.duration(to: .now) < .seconds(120) {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        print("CB-E2E \(samples.count / 16_000) s recording played in \(began.duration(to: .now))")
         controller.send(.stop(releasedAt: .now))
         for _ in 0..<600 where await field.texts.isEmpty { try await Task.sleep(for: .milliseconds(100)) }
         try await Task.sleep(for: .seconds(1))
@@ -111,6 +124,8 @@ private let useGPU = ProcessInfo.processInfo.environment["CB_CPU_ONLY"] == nil
         print("CB-E2E timings \(String(describing: timings))")
         #expect(text.contains("14"))
         #expect(text.contains("Parramatta"))
+        // The last words matter most: a recording must never lose its end.
+        #expect(text.lowercased().contains("cabinets"))
         #expect(record.finalText == text)
         #expect(record.hasAudio)
         #expect(await field.texts.count == 1)
