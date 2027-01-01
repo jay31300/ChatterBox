@@ -162,5 +162,5 @@ final class ActionItem: NSMenuItem {
     @available(*, unavailable)
     required init(coder: NSCoder) { fatalError("Not made from a file") }
 
-    @objc private func pressed() { run() }
+    @objc @MainActor private func pressed() { run() }
 }

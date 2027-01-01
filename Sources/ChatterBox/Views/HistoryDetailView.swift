@@ -80,11 +80,11 @@ struct HistoryDetailView: View {
             do {
                 try await model.retry(record, inCloud: inCloud)
             } catch {
-                problem = switch error {
+                problem = switch (error as any Error) as? AppModel.RetryProblem {
                 case .noSound: "The recording is no longer here."
                 case .noModel: "There is no speech model to use."
                 case .nothingHeard: "No words were found in this recording."
-                case .failed: "That did not work. The recording is unchanged."
+                case .failed, nil: "That did not work. The recording is unchanged."
                 }
             }
             isRetrying = false
