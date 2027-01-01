@@ -1,0 +1,274 @@
+{
+  "version": 1,
+  "updated": "2027-01-01",
+  "models": [
+    {
+      "id": "parakeet-ultra",
+      "purpose": "speech",
+      "provider": "fluidaudio",
+      "model": "FluidInference/parakeet-ultra-coreml",
+      "host": "in-app",
+      "location": "inApp",
+      "licence": "CC-BY-4.0",
+      "sourceURL": "https://huggingface.co/FluidInference/parakeet-ultra-coreml",
+      "status": "default",
+      "notes": "Core ML build of moondream/parakeet-ultra. Credit Moondream, NVIDIA and FluidInference.",
+      "revision": "95eaa59a39d4394f047a4dc5cce480388a60d1b6",
+      "files": [
+        {
+          "name": "Decoder.mlmodelc/analytics/coremldata.bin",
+          "size": 243,
+          "sha256": "fe92b6cfaa012abd5248c0bc877832f19807015abffc60d87b8ccc8ccb48b3b5"
+        },
+        {
+          "name": "Decoder.mlmodelc/coremldata.bin",
+          "size": 560,
+          "sha256": "3b06e66768f0df7e21795f50e2b29300e33eeb1a2579dc42c695279c2d308497"
+        },
+        {
+          "name": "Decoder.mlmodelc/model.mil",
+          "size": 13110,
+          "sha256": "956f600207f88396017ca5c96cfa3acd5bfee60835a5b44b762e033a8fb28955"
+        },
+        {
+          "name": "Decoder.mlmodelc/weights/weight.bin",
+          "size": 23604992,
+          "sha256": "02a0d219f281b9665bc10c8768649403b2eebbbf4b44c627041d948e0de11bb4"
+        },
+        {
+          "name": "Encoder.mlmodelc/analytics/coremldata.bin",
+          "size": 243,
+          "sha256": "d87101d824d6723cf95304da33755c3c60e762663b9ef2b0c4bd0aa166a09a0d"
+        },
+        {
+          "name": "Encoder.mlmodelc/coremldata.bin",
+          "size": 514,
+          "sha256": "397a84a4062f563cbc5f56077c674f09a61d85be5090f61d2f1932afb92ac0fe"
+        },
+        {
+          "name": "Encoder.mlmodelc/model.mil",
+          "size": 1002653,
+          "sha256": "f5d601568a4171d99a314c0fe3f6bc67715da2623732a3fb566e050ea83e5848"
+        },
+        {
+          "name": "Encoder.mlmodelc/weights/weight.bin",
+          "size": 594211328,
+          "sha256": "315ba01f33cadbf601d43ac7f5c86208b7aa75fdaa34705c9869d5abe3521c9b"
+        },
+        {
+          "name": "JointDecisionv3.mlmodelc/analytics/coremldata.bin",
+          "size": 243,
+          "sha256": "68d38ca646aebafa7a9329e2efda50f5767c49e89fdb5f77f212072bb66f97c4"
+        },
+        {
+          "name": "JointDecisionv3.mlmodelc/coremldata.bin",
+          "size": 592,
+          "sha256": "5e3af5a4ce686f6c237cadbd9284e10d333bc0e1546633cd0e430e6194044bc4"
+        },
+        {
+          "name": "JointDecisionv3.mlmodelc/model.mil",
+          "size": 11777,
+          "sha256": "791b3c3cf3eb2079c84623fc880f6bba008d1366e5f8b03e9a8ed8bd4d7194a0"
+        },
+        {
+          "name": "JointDecisionv3.mlmodelc/weights/weight.bin",
+          "size": 12642764,
+          "sha256": "3f310b85b82341c53ec383025ab094a4e462ee1c592e1ad7c6bfe39cff66ca25"
+        },
+        {
+          "name": "Preprocessor.mlmodelc/analytics/coremldata.bin",
+          "size": 243,
+          "sha256": "c9beeb989c8d66f8be11df59bc6df277ec76cee404f6865b46243835ef562f6d"
+        },
+        {
+          "name": "Preprocessor.mlmodelc/coremldata.bin",
+          "size": 486,
+          "sha256": "dbde3f2300842c1fd51ef3ff948a0bcffe65ffd2dca10707f2509f32c1d65b1d"
+        },
+        {
+          "name": "Preprocessor.mlmodelc/metadata.json",
+          "size": 2841,
+          "sha256": "2a98699e22d279dd37fa1d238aeb1c6db1df0d6fad687775324157689d8f3acf"
+        },
+        {
+          "name": "Preprocessor.mlmodelc/model.mil",
+          "size": 28181,
+          "sha256": "4b8518a956450fec57f06c2a21bdffc26973f7f1fa6842fb38fe917f896b6b93"
+        },
+        {
+          "name": "Preprocessor.mlmodelc/weights/weight.bin",
+          "size": 491072,
+          "sha256": "129b76e3aeafa8afa3ea76d995b964b145fe83700d579f6ff42c4c38fa0968ea"
+        },
+        {
+          "name": "config.json",
+          "size": 414,
+          "sha256": "965c69bf500c7be18958df6438dc1ba897721690ae412937ca7c91e28cec1870"
+        },
+        {
+          "name": "parakeet_vocab.json",
+          "size": 151122,
+          "sha256": "7ec60e05f1b24480736ec0eed40900f4626bce1fa9a60fd700ec7e2a59198735"
+        }
+      ]
+    },
+    {
+      "id": "deepgram-nova-3-en-au",
+      "purpose": "speech",
+      "provider": "deepgram",
+      "model": "nova-3",
+      "host": "api.au.deepgram.com",
+      "location": "cloud",
+      "licence": "Proprietary service",
+      "sourceURL": "https://developers.deepgram.com/reference/regional-endpoints",
+      "status": "default",
+      "notes": "language=en-AU. Every request sends mip_opt_out=true. Deepgram asks to be contacted before production use of a regional endpoint."
+    },
+    {
+      "id": "gemma-4-e2b-q4_0",
+      "purpose": "cleanup",
+      "provider": "llamacpp",
+      "model": "gemma-4-E2B-it-Q4_0.gguf",
+      "host": "in-app",
+      "location": "inApp",
+      "licence": "Apache-2.0",
+      "sourceURL": "https://huggingface.co/ggml-org/gemma-4-E2B-it-GGUF",
+      "status": "default",
+      "notes": "Provisional until the bake-off.",
+      "revision": "2a8538c2e2d4687953a86c422c7c623cfd022880",
+      "files": [
+        {
+          "name": "gemma-4-E2B-it-Q4_0.gguf",
+          "size": 2841481184,
+          "sha256": "8e30dff3ac4c8434c49a7036fa15564bdbb6044e42bf04550bf1a096ad7e6a52"
+        }
+      ]
+    },
+    {
+      "id": "gemma-4-e2b-qat-q4_0",
+      "purpose": "cleanup",
+      "provider": "llamacpp",
+      "model": "gemma-4-E2B_q4_0-it.gguf",
+      "host": "in-app",
+      "location": "inApp",
+      "licence": "Apache-2.0",
+      "sourceURL": "https://huggingface.co/google/gemma-4-E2B-it-qat-q4_0-gguf",
+      "status": "candidate",
+      "notes": "Google's quantisation-aware build.",
+      "revision": "675cff42a74c774d6cb76f76d8eacb49b48c9b93",
+      "files": [
+        {
+          "name": "gemma-4-E2B_q4_0-it.gguf",
+          "size": 3349516256,
+          "sha256": "fa401b55b07ee70a54c6dae3903c783a6e65064312529ea57175cb5f8dec6634"
+        }
+      ]
+    },
+    {
+      "id": "spokenly-cleanup-1-q8_0",
+      "purpose": "cleanup",
+      "provider": "llamacpp",
+      "model": "cleanup-1-q8_0.gguf",
+      "host": "in-app",
+      "location": "inApp",
+      "licence": "Apache-2.0",
+      "sourceURL": "https://huggingface.co/spokenly/cleanup-1-gguf",
+      "status": "candidate",
+      "notes": "Ship the repository's LICENSE and NOTICE with the model. No published accuracy scores.",
+      "revision": "79936c95e5c0ea9162ae7a435e64cb3127020e36",
+      "files": [
+        {
+          "name": "cleanup-1-q8_0.gguf",
+          "size": 639442784,
+          "sha256": "66509e0fe1578d2ac4b0773c79a6c83e8d6f218618dfe11e4532beacd999b6e8"
+        }
+      ]
+    },
+    {
+      "id": "simplewords-v3",
+      "purpose": "cleanup",
+      "provider": "mlx",
+      "model": "ReFyneLabs/simplewords-dictation-cleanup-v3",
+      "host": "in-app",
+      "location": "inApp",
+      "licence": "Apache-2.0",
+      "sourceURL": "https://huggingface.co/ReFyneLabs/simplewords-dictation-cleanup-v3",
+      "status": "disabled",
+      "notes": "MLX safetensors only: no GGUF is published, so llama.cpp cannot load it as it stands. Needs its own prompt in system_v2.txt.",
+      "revision": "7947b1eceef757de8784ea1d664648cdd22bd8e8",
+      "files": [
+        {
+          "name": "chat_template.jinja",
+          "size": 7755,
+          "sha256": "273d8e0e683b885071fb17e08d71e5f2a5ddfb5309756181681de4f5a1822d80"
+        },
+        {
+          "name": "config.json",
+          "size": 2625,
+          "sha256": "562a3d5264ec78616357528b4f8095de0d398ce0d25d462df978627c9de75bb0"
+        },
+        {
+          "name": "model.safetensors",
+          "size": 2000043615,
+          "sha256": "dbe5a5cdc26d383eaf3f7a009d41a746ec2a99ed262095c1ab9146870090240c"
+        },
+        {
+          "name": "model.safetensors.index.json",
+          "size": 60786,
+          "sha256": "d233c6e841b70f564703ddeb69fd6cd7bad07bc8f9974a8a47b9cf5b1edaa313"
+        },
+        {
+          "name": "system_v2.txt",
+          "size": 1100,
+          "sha256": "86ce80cbb40bb02b69cad54d6a48c2b38f5f08ab4fb0c462f615ce02a7fc2d5b"
+        },
+        {
+          "name": "tokenizer.json",
+          "size": 19989343,
+          "sha256": "87a7830d63fcf43bf241c3c5242e96e62dd3fdc29224ca26fed8ea333db72de4"
+        },
+        {
+          "name": "tokenizer_config.json",
+          "size": 1176,
+          "sha256": "253684edcbcae5b893442b7de203b7d48230f6eea05de71f2d8e1a0575007528"
+        }
+      ]
+    },
+    {
+      "id": "ollama-gemma4-e2b",
+      "purpose": "cleanup",
+      "provider": "ollama",
+      "model": "gemma4:e2b-it-qat",
+      "host": "127.0.0.1:11434",
+      "location": "thisMac",
+      "licence": "Apache-2.0",
+      "sourceURL": "https://ollama.com/library/gemma4",
+      "status": "alternate",
+      "notes": "Optional, for people who already run Ollama."
+    },
+    {
+      "id": "cerebras-qwen-3.8-27b",
+      "purpose": "cleanup",
+      "provider": "cerebras",
+      "model": "qwen-3.8-27b",
+      "host": "api.cerebras.ai",
+      "location": "cloud",
+      "licence": "Apache-2.0",
+      "sourceURL": "https://inference-docs.cerebras.ai/models/qwen-3.8-27b",
+      "status": "default",
+      "notes": "US hosted. Retention terms unconfirmed."
+    },
+    {
+      "id": "groq-qwen-3.8-27b",
+      "purpose": "cleanup",
+      "provider": "groq",
+      "model": "qwen/qwen3.8-27b",
+      "host": "api.groq.com",
+      "location": "cloud",
+      "licence": "Apache-2.0",
+      "sourceURL": "https://console.groq.com/docs/model/qwen/qwen3.8-27b",
+      "status": "alternate",
+      "notes": "Switch on zero data retention in Groq's settings."
+    }
+  ]
+}
