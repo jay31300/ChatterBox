@@ -28,4 +28,10 @@ public protocol TextPipeline: Sendable {
     func shouldSkipCleanup(_ text: String, context: TextContext) -> Bool
     /// Checks a model's text against the text it was given.
     func accept(candidate: String, for source: String, context: TextContext) -> GuardVerdict
+    /// House style for a model's text that passed the check, such as Australian spelling and dates.
+    func polish(_ accepted: String, from source: String, context: TextContext) -> String
+}
+
+extension TextPipeline {
+    public func polish(_ accepted: String, from source: String, context: TextContext) -> String { accepted }
 }

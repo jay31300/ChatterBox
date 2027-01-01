@@ -29,6 +29,8 @@ public final class PasteInserter: TextInserter {
         public var settleAfterRead = Duration.milliseconds(200)
         public var longestWaitForRead = Duration.seconds(8)
         public var swapWindow = Duration.seconds(30)
+        /// In seconds. A slow app costs this much at most before text goes in unfitted.
+        public var longestLookAroundCursor = 0.03
         public init() {}
     }
 
@@ -39,6 +41,10 @@ public final class PasteInserter: TextInserter {
         var at: ContinuousClock.Instant
         var before: TextPosition?
         var after: TextPosition?
+        /// Whether we put a space in front, so that a swap can do the same.
+        var hadSpaceAdded = false
+        /// False once any key is pressed. Return, for one, may have sent the message and emptied the field.
+        var isBesideCursor = true
     }
 
     public var overrides: InsertionOverrides
@@ -64,50 +70,63 @@ public final class PasteInserter: TextInserter {
     public func insert(_ text: String, expecting expected: InsertionTarget) async -> InsertionOutcome {
         guard !text.isEmpty else { return .confirmed }
         await finish()
-        last = nil
         let control = Permissions.systemControl()
         guard control != .none, Permissions.canControl(bundleID: expected.bundleID) else {
+            last = nil
             return refuse(.permissionMissing, text)
         }
         await SyntheticKeys.waitForModifiersToLift(upTo: .milliseconds(400))
         let current = await context.currentTarget()
-        if let refusal = InsertionGuard.refusal(expected: expected, current: current) { return refuse(refusal, text) }
+        if let refusal = InsertionGuard.refusal(expected: expected, current: current) {
+            last = nil
+            return refuse(refusal, text)
+        }
         let target = current ?? expected
+        let fitted = await fit(text, in: target)
+        last = nil
 
         var method = overrides.method(for: target.bundleID, control: control)
-        var report = await attempt(method, text, in: target)
+        var report = await attempt(method, fitted, in: target)
         if method == .accessibility, !report.wasSent, report.problem == .notSupportedHere {
             // Nothing was sent, so trying the menu instead cannot insert the text twice.
             method = .pasteMenuItem
-            report = await attempt(method, text, in: target)
+            report = await attempt(method, fitted, in: target)
         }
+        last?.hadSpaceAdded = CursorFitPlan.addsSpace(fitted, to: text)
         guard report.wasSent else {
             return refuse(Self.refusal(for: report.problem), text)
         }
         if report.readAfterMilliseconds != nil || report.fieldChanged == true { return .confirmed }
         // A paste leaves its text on the clipboard by itself when nothing read it.
-        if !method.usesClipboard { copyToClipboard(text) }
+        if !method.usesClipboard { copyToClipboard(fitted) }
         return .unconfirmed
     }
 
     public func replaceLastInsertion(with text: String) async -> Bool {
         await finish()
-        guard let last, last.method.usesClipboard, await isUntouched(last),
-              await undo(last) else {
-            self.last = nil
-            copyToClipboard(text)
-            return false
-        }
+        guard let last, last.method.usesClipboard, await isUntouched(last) else { return giveUpSwap(text) }
+        // Read before Undo, while our text marks the exact place. Nothing about it is kept.
+        let fitted = CursorFitPlan.fitSwap(
+            text, category: last.target.category,
+            around: await textAround(last.target, skipping: last.text.utf16.count, limit: 0.1),
+            hadSpaceAdded: last.hadSpaceAdded)
+        guard await undo(last) else { return giveUpSwap(text) }
         self.last = nil
-        let report = await attempt(last.method, text, in: last.target)
+        let report = await attempt(last.method, fitted, in: last.target)
+        self.last?.hadSpaceAdded = CursorFitPlan.addsSpace(fitted, to: text)
         if !report.wasSent { copyToClipboard(text) }
         return report.wasSent && report.readAfterMilliseconds != nil
     }
 
     // MARK: For the app
 
-    /// Call when the user types, clicks or changes app, so that a later swap cannot touch their work.
+    /// Call when the user types, clicks or changes app. A later swap then cannot touch their work, and
+    /// the next dictation is not spaced as if it followed the last one.
     public func forgetLastInsertion() { last = nil }
+
+    /// Call on every `otherKeyDown`. Stops the next dictation being spaced to follow the last one,
+    /// but still allows a swap, whose own shortcut is a key press too.
+    public func noteKeyPress() { last?.isBesideCursor = false }
 
     public func copyToClipboard(_ text: String) { ClipboardTransaction.copy(text, to: pasteboard) }
 
@@ -129,6 +148,27 @@ public final class PasteInserter: TextInserter {
             report.fieldChanged = Self.changed(before, await position(in: target))
         }
         return report
+    }
+
+    // MARK: Fitting to the cursor
+
+    private func fit(_ text: String, in target: InsertionTarget) async -> String {
+        let around = await textAround(target, limit: timing.longestLookAroundCursor)
+        // Looked up after the wait, in case a key press has just cleared it.
+        let previous = last.flatMap { last -> CursorFitPlan.Previous? in
+            guard last.isBesideCursor else { return nil }
+            return CursorFitPlan.Previous(
+                text: last.text, from: last.target, to: target, age: ContinuousClock.now - last.at,
+                charactersAfterwards: last.after?.characters)
+        }
+        return CursorFitPlan.fit(text, category: target.category, around: around, previous: previous)
+    }
+
+    private func textAround(_ target: InsertionTarget, skipping: Int = 0, limit: Double) async -> CursorText? {
+        guard CursorFitPlan.readsSurroundings(target.category),
+              Permissions.canControl(bundleID: target.bundleID) else { return nil }
+        return await AXBridge.textAroundSelection(
+            processID: target.processID, elementID: target.elementID, skipping: skipping, limit: limit)
     }
 
     // MARK: One attempt
@@ -198,7 +238,9 @@ public final class PasteInserter: TextInserter {
         _ text: String, in target: InsertionTarget, before: TextPosition?
     ) async -> InsertionReport {
         var report = InsertionReport(method: .typedUnicode)
-        for piece in TypedText.pieces(of: text) {
+        let startedAt = ContinuousClock.now
+        let pieces = TypedText.pieces(of: text)
+        for piece in pieces {
             guard isInFront(target) else {
                 report.problem = .focusChanged
                 break
@@ -213,7 +255,11 @@ public final class PasteInserter: TextInserter {
         guard report.wasSent else { return report }
         await pause(.milliseconds(80))
         // A part of the text is not the text, so an interrupted attempt must not look confirmed.
-        report.fieldChanged = report.problem == nil ? Self.changed(before, await position(in: target)) : nil
+        guard report.problem == nil else { return report }
+        let after = await position(in: target)
+        report.fieldChanged = Self.changed(before, after)
+        last = LastInsertion(
+            text: pieces.joined(), target: target, method: .typedUnicode, at: startedAt, before: before, after: after)
         return report
     }
 
@@ -229,11 +275,22 @@ public final class PasteInserter: TextInserter {
         }
         guard report.wasSent else { return report }
         await pause(.milliseconds(40))
-        report.fieldChanged = Self.changed(before, await position(in: target))
+        let after = await position(in: target)
+        report.fieldChanged = Self.changed(before, after)
+        if report.fieldChanged != false {
+            last = LastInsertion(
+                text: text, target: target, method: .accessibility, at: .now, before: before, after: after)
+        }
         return report
     }
 
     // MARK: Swapping
+
+    private func giveUpSwap(_ text: String) -> Bool {
+        last = nil
+        copyToClipboard(text)
+        return false
+    }
 
     /// True only when every sign says the text is exactly as we left it.
     private func isUntouched(_ last: LastInsertion) async -> Bool {

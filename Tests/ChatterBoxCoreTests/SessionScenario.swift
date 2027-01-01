@@ -15,7 +15,7 @@ struct SessionScenario: Sendable {
     static let cloudOn = DictationSettings(nothingLeavesThisMac: false, cloudSpeechEnabled: true, cloudCleanupEnabled: true)
 
     init(_ simulation: Simulation, takes: [FakeAudioCapture.Take] = [.speech(2_000)], providers: ProviderChoices,
-         settings: DictationSettings = DictationSettings(), pipeline: FakeTextPipeline = FakeTextPipeline()) async {
+         settings: DictationSettings = DictationSettings(), pipeline: any TextPipeline = FakeTextPipeline()) async {
         self.simulation = simulation
         audio = FakeAudioCapture(simulation, takes: takes)
         inserter = FakeTextInserter(simulation)

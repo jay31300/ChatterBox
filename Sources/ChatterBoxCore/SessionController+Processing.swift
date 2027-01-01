@@ -179,12 +179,15 @@ extension DictationController {
             request: CleanupRequest(
                 transcript: text, vocabulary: session.settings.modelVocabulary, appCategory: context.appCategory,
                 level: context.level, maxOutputTokens: max(128, text.utf8.count / 2 + 64), deadline: limit),
+            mayUseAlternate: { [weak self, id = alternates.first?.id] in
+                await self?.gate.permitted.cleanupAlternates.contains { $0.id == id } ?? false
+            },
             check: { pipeline.accept(candidate: $0, for: text, context: context) }
         ).run()
         session.timings.cleanupEnd = session.milliseconds(at: runtime.now)
         result.times.forEach { noteCleanupTime($0.time, for: $0.providerID) }
         guard case .accepted(let cleaned, let provider) = result.outcome, !cleaned.isEmpty else { return fallback }
-        return TextChoice(text: cleaned, source: .cleanup, provider: provider)
+        return TextChoice(text: pipeline.polish(cleaned, from: text, context: context), source: .cleanup, provider: provider)
     }
 
     // MARK: Insertion

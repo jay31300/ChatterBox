@@ -27,6 +27,8 @@ struct SessionCleanupRace: Sendable {
     let alternateDelay: Duration
     /// `deadline` is the hard limit.
     let request: CleanupRequest
+    /// Asked at the last moment, so a privacy change made during the first request is respected.
+    let mayUseAlternate: @Sendable () async -> Bool
     let check: @Sendable (String) -> GuardVerdict
 
     private enum Event: Sendable {
@@ -49,7 +51,8 @@ struct SessionCleanupRace: Sendable {
                 continuation.yield(.reply(attempt, try? await provider.clean(request)))
             })
         }
-        func launchAlternate() {
+        func launchAlternate() async {
+            guard await mayUseAlternate() else { return }
             guard !alternateUsed, let alternate, runtime.now + alternate.expectedTime <= request.deadline else { return }
             alternateUsed = true
             launch(.alternate, alternate.provider)
@@ -69,7 +72,7 @@ struct SessionCleanupRace: Sendable {
         events: for await event in events {
             switch event {
             case .alternateDue:
-                launchAlternate()
+                await launchAlternate()
             case .limit:
                 for attempt in Array(running.keys) { record(attempt) }
                 break events
@@ -82,7 +85,7 @@ struct SessionCleanupRace: Sendable {
                 }
                 // An outright failure need not wait for the usual delay. A bad answer does not earn
                 // a second try, but an alternate that is already running may still win.
-                if reply == nil { launchAlternate() }
+                if reply == nil { await launchAlternate() }
                 if running.isEmpty { break events }
             }
         }

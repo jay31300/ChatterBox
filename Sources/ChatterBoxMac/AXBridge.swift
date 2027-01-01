@@ -1,5 +1,6 @@
 import ApplicationServices
 import Foundation
+import Synchronization
 
 /// What we learn about the focused element. Never includes its text.
 struct FocusReading: Sendable, Equatable {
@@ -38,6 +39,18 @@ enum AXBridge {
         }
     }
 
+    /// Gives up after `limit` seconds even when the queue itself is held up by a slow app.
+    private static func run<T: Sendable>(
+        within limit: Double, _ work: @escaping @Sendable (ContinuousClock.Instant) -> T?
+    ) async -> T? {
+        let deadline = ContinuousClock.now + .seconds(limit)
+        return await withCheckedContinuation { (continuation: CheckedContinuation<T?, Never>) in
+            let answer = FirstAnswer(continuation)
+            queue.async { answer.give(ContinuousClock.now < deadline ? work(deadline) : nil) }
+            DispatchQueue.global(qos: .userInteractive).asyncAfter(deadline: .now() + limit) { answer.give(nil) }
+        }
+    }
+
     // MARK: Reading
 
     static func readFocus(processID: pid_t) async -> FocusReading? {
@@ -46,8 +59,7 @@ enum AXBridge {
             var settable = DarwinBoolean(false)
             let status = AXUIElementIsAttributeSettable(element, kAXSelectedTextAttribute as CFString, &settable)
             return FocusReading(
-                // Equal elements have equal hashes, so this identifies the field without naming it.
-                elementID: "\(processID)-\(CFHash(element))",
+                elementID: identifier(element, processID),
                 role: string(element, kAXRoleAttribute),
                 subrole: string(element, kAXSubroleAttribute),
                 isWebContent: attributeNames(element).contains("AXDOMIdentifier"),
@@ -62,13 +74,39 @@ enum AXBridge {
             let length = text.utf16.count
             guard let element = focusedElement(processID), let caret = position(element)?.caret else { return nil }
             guard caret >= length else { return false }
-            var range = CFRange(location: caret - length, length: length)
-            guard let parameter = AXValueCreate(.cfRange, &range) else { return nil }
-            var value: CFTypeRef?
-            let status = AXUIElementCopyParameterizedAttributeValue(
-                element, kAXStringForRangeParameterizedAttribute as CFString, parameter, &value)
-            guard status == .success, let found = value as? String else { return nil }
-            return found == text
+            return string(element, in: caret - length..<caret).map { $0 == text }
+        }
+    }
+
+    /// The text either side of the selection, or nil if the app has not answered within `limit`
+    /// seconds in total. `elementID` guards against the focus moving. The caller must not keep it.
+    static func textAroundSelection(
+        processID: pid_t, elementID: String?, skipping: Int = 0, limit: Double
+    ) async -> CursorText? {
+        await run(within: limit) { deadline in
+            // Every question gets only the time that is left.
+            func allowed(_ element: AXUIElement) -> Bool {
+                let left = (deadline - ContinuousClock.now) / Duration.seconds(1)
+                // Zero would mean Apple's default of several seconds.
+                guard left > 0.001 else { return false }
+                return AXUIElementSetMessagingTimeout(element, Float(left)) == .success
+            }
+            func text(_ focused: AXUIElement, _ wanted: Range<Int>) -> String? {
+                if wanted.isEmpty { return "" }
+                guard allowed(focused), let found = string(focused, in: wanted),
+                      found.utf16.count == wanted.count else { return nil }
+                return found
+            }
+            let app = AXUIElementCreateApplication(processID)
+            guard allowed(app), let focused = element(app, kAXFocusedUIElementAttribute),
+                  elementID == nil || elementID == identifier(focused, processID),
+                  allowed(focused), let selection = selectedRange(focused), allowed(focused),
+                  let ranges = CursorFitPlan.ranges(
+                    selectionStart: selection.location, selectionLength: selection.length,
+                    characters: integer(focused, kAXNumberOfCharactersAttribute), skipping: skipping)
+            else { return nil }
+            return CursorText(
+                before: text(focused, ranges.before), after: ranges.after.flatMap { text(focused, $0) })
         }
     }
 
@@ -136,15 +174,32 @@ enum AXBridge {
 
     private static func position(_ element: AXUIElement) -> TextPosition? {
         let characters = integer(element, kAXNumberOfCharactersAttribute)
-        var range: CFRange?
-        if let value = copy(element, kAXSelectedTextRangeAttribute), CFGetTypeID(value) == AXValueGetTypeID() {
-            var found = CFRange()
-            // Safe: the type was checked on the line above, and Swift cannot test CF types itself.
-            if AXValueGetValue(value as! AXValue, .cfRange, &found) { range = found }
-        }
+        let range = selectedRange(element)
         if characters == nil, range == nil { return nil }
         return TextPosition(
             characters: characters, caret: range.map { $0.location + $0.length }, selected: range?.length)
+    }
+
+    /// Equal elements have equal hashes, so this identifies the field without naming it.
+    private static func identifier(_ element: AXUIElement, _ processID: pid_t) -> String {
+        "\(processID)-\(CFHash(element))"
+    }
+
+    private static func selectedRange(_ element: AXUIElement) -> CFRange? {
+        guard let value = copy(element, kAXSelectedTextRangeAttribute),
+              CFGetTypeID(value) == AXValueGetTypeID() else { return nil }
+        var range = CFRange()
+        // Safe: the type was checked on the line above, and Swift cannot test CF types itself.
+        return AXValueGetValue(value as! AXValue, .cfRange, &range) ? range : nil
+    }
+
+    private static func string(_ element: AXUIElement, in wanted: Range<Int>) -> String? {
+        var range = CFRange(location: wanted.lowerBound, length: wanted.count)
+        guard let parameter = AXValueCreate(.cfRange, &range) else { return nil }
+        var value: CFTypeRef?
+        let status = AXUIElementCopyParameterizedAttributeValue(
+            element, kAXStringForRangeParameterizedAttribute as CFString, parameter, &value)
+        return status == .success ? value as? String : nil
     }
 
     private static func copy(_ element: AXUIElement, _ attribute: String) -> CFTypeRef? {
@@ -175,5 +230,21 @@ enum AXBridge {
         var names: CFArray?
         guard AXUIElementCopyAttributeNames(element, &names) == .success else { return [] }
         return names as? [String] ?? []
+    }
+}
+
+/// Passes on whichever answer comes first and ignores the other.
+private final class FirstAnswer<T: Sendable>: Sendable {
+    private let waiting: Mutex<CheckedContinuation<T?, Never>?>
+
+    init(_ continuation: CheckedContinuation<T?, Never>) { waiting = Mutex(continuation) }
+
+    func give(_ answer: T?) {
+        let continuation = waiting.withLock { waiting in
+            let taken = waiting
+            waiting = nil
+            return taken
+        }
+        continuation?.resume(returning: answer)
     }
 }

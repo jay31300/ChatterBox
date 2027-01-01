@@ -17,8 +17,16 @@ public struct StandardTextPipeline: TextPipeline, Sendable {
         var text = raw
         text = FillerRemover().clean(text)
         text = merged.apply(to: text)
-        let keep = context.vocabulary + dictionary.entries.map(\.term)
-        return AustralianSpelling.convert(text, category: context.appCategory, keeping: keep)
+        return australian(text, context: context)
+    }
+
+    public func polish(_ accepted: String, from source: String, context: TextContext) -> String {
+        DateOrder.restore(australian(accepted, context: context), spoken: source)
+    }
+
+    private func australian(_ text: String, context: TextContext) -> String {
+        AustralianSpelling.convert(text, category: context.appCategory,
+                                   keeping: context.vocabulary + dictionary.entries.map(\.term))
     }
 
     public func shouldSkipCleanup(_ text: String, context: TextContext) -> Bool {
