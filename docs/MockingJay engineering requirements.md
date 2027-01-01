@@ -8,12 +8,34 @@ Build MockingJay as a native Mac app that runs open-weight models on the Mac by 
 
 - **Experience:** hold a key, speak, release. The target is about 0.3 seconds without clean-up and 0.7 seconds with it. An M1 or M2 Mac will take nearer 0.75 to 1.1 seconds with local clean-up.
 - **Speech:** Parakeet Ultra on the Mac; Deepgram’s Australian English model in the cloud.
-- **Clean-up:** Gemma 4 E2B on the Mac, or Qwen 3.8 27B in the cloud. Ollama is supported but not required.
+- **Clean-up:** Spokenly Cleanup 1 on the Mac, with Gemma 4 E2B as an option, or Qwen 3.8 27B in the cloud. Ollama is supported but not required.
 - **Quick decisions:** plain rules. Jev would slow most dictations down.
 - **Environments:** development, automated checks, evaluation and production. Beta and a small server come only if others use it.
 - **Cost:** nothing when local; about A$6.50 a month with cloud clean-up only, or A$18 to A$24 fully in the cloud, at 5,000 words a day.
 
 The biggest risk is the new macOS 27.3 permission, so the first thing to build is a small app that tests it. We have not measured anything on a Mac ourselves, so every MockingJay speed here is a target or an estimate.
+
+## Decisions made during the build
+
+Updated 2 January 2027. Where this section and a later one disagree, this one wins.
+
+- **Name:** the app is now MockingJay. It was called ChatterBox, and the repository address still is.
+- **Clean-up engine:** llama.cpp, running inside the app, replaces MLX.
+- **Clean-up default:** Spokenly Cleanup 1, for every Mac. Gemma 4 E2B is the more accurate option for newer Macs.
+- **Target Mac:** an M1 with 16 GB of memory, on macOS 27. Nothing has been measured on one yet.
+- **Level None:** the words are left exactly as heard. Only a space before them may be added.
+- **Dictionary privacy:** clean-up, local or cloud, gets only the dictionary words that resemble something said. Speech recognisers get up to 100, so cloud speech receives them too if it is switched on.
+- **Not built yet:** automatic updates, the daily check for retired cloud models, and Apple’s built-in model as a back-up.
+
+**Model comparison.** 159 public test sentences, scored on what the app would insert after its own checks:
+
+| Model | Right | Serious mistakes | Download |
+| --- | --- | --- | --- |
+| Spokenly Cleanup 1 | 132 | 7 | 0.6 GB |
+| Gemma 4 E2B | 142 | 5 | 2.6 GB |
+| Simple rules only | 106 | 8 | None |
+
+Spokenly needs about a quarter of the processing. Neither model meets the gate of zero changed numbers, so the original wording must stay one key away. SimpleWords v3 was not scored fairly, because our converted copy did not work. Real recordings are still to be tested.
 
 ## Goals and scope
 
@@ -154,7 +176,7 @@ Session controller · Runs one dictation from key-down to insertion; owns time l
 4 Output check · Rejects changed · numbers, names · or negation\
 5 Insertion · Tracked paste · Restores the · old clipboard\
 On-Mac speech model · Parakeet Ultra, inside the app · Always runs, needs no network\
-On-Mac clean-up model · Gemma 4 E2B, in the app or Ollama · Needs no network\
+On-Mac clean-up model · Spokenly Cleanup 1 or Gemma 4 E2B, or Ollama · Needs no network\
 Target app · Mail, chat, · editor, browser\
 Deepgram Nova-3 · Australian English model · Sydney; streams as you speak\
 Qwen 3.8 27B, open weights · Cerebras first, Groq as the alternate · US hosted; receives text and never audio
@@ -363,23 +385,11 @@ Cloudflare’s paid plan is US$5 (about A$7.70) a month; the free plan may be en
 3. A tagged build is signed and installed. Builds given to anyone else are also notarised.
 4. The previous build and a database backup are kept for rollback.
 
-The Mac check cannot be skipped. GitHub’s Xcode 27 machines run macOS 27.0.1, so they cannot test the permission change in 27.3. GitHub Free includes US$12 a month for private repositories, which is about 193 Mac build minutes.
+The Mac check cannot be skipped. GitHub’s Xcode 27 machines run macOS 27.0.1, so they cannot test the permission change in 27.3. Mac build minutes are free while the repository is public. A private one would get about 193 a month.
 
 ### Repository layout
 
-```text
-MockingJay/
-  apps/mac/                   menu bar, pill, permissions, insertion
-  packages/MockingJayCore/    session, text rules, provider interfaces
-  packages/MockingJaySpeech/  speech adapters
-  packages/MockingJayCleanup/ clean-up adapters
-  packages/MockingJayTestKit/ fakes, audio player, recorded replies
-  models/                     model catalogue and versioned prompts
-  eval/                       public cases, runner, optional TypeScript report
-  services/gateway/           later, TypeScript
-  config/                     development and production settings, no secrets
-  docs/                       decisions, threat model, release checklist
-```
+The folders are listed in `README.md`. A gateway service is only needed if a server is added later.
 
 ## Data, privacy and security
 
@@ -536,7 +546,7 @@ The riskiest unknowns come first. Each stage ends at a gate, and a failed gate c
 
 ## Open decisions
 
-- [ ] Which Mac is this for, and how much memory does it have? This sets the local default.
+- [x] Which Mac is this for? An M1 with 16 GB of memory.
 - [ ] If cloud is wanted, is US-hosted text clean-up acceptable? Speech can use Sydney; clean-up cannot yet be confirmed there.
 - [ ] Is this personal only, or might others use it? This decides signing, naming and legal work.
 
