@@ -1,0 +1,31 @@
+import Foundation
+
+/// What the text rules and the output check need to know about one dictation.
+public struct TextContext: Sendable, Equatable {
+    public var vocabulary: [String]
+    public var appCategory: AppCategory
+    public var level: CleanupLevel
+
+    public init(vocabulary: [String] = [], appCategory: AppCategory = .other, level: CleanupLevel = .light) {
+        self.vocabulary = vocabulary
+        self.appCategory = appCategory
+        self.level = level
+    }
+}
+
+/// The output check's answer on a clean-up model's text.
+public enum GuardVerdict: Sendable, Equatable {
+    case accepted
+    /// `reason` is a short code for the performance log. It must never contain dictated text.
+    case rejected(reason: String)
+}
+
+/// Deterministic text work around the clean-up model. Every call must be fast and must not block.
+public protocol TextPipeline: Sendable {
+    /// Plain rules only. The result must be good enough to insert as it is.
+    func applyRules(_ raw: String, context: TextContext) -> String
+    /// True when the rules' text needs no model.
+    func shouldSkipCleanup(_ text: String, context: TextContext) -> Bool
+    /// Checks a model's text against the text it was given.
+    func accept(candidate: String, for source: String, context: TextContext) -> GuardVerdict
+}
