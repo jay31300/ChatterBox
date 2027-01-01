@@ -15,6 +15,30 @@ public struct FillerRemover: Sendable {
         removeFillers(&s)
         removeFalseStarts(&s)
         removeRepeats(&s)
+        removeRepeatedNegations(&s)
+    }
+
+    private static let negations = CommonWords.set(
+        "not don't doesn't didn't won't can't cannot shouldn't wouldn't couldn't isn't aren't wasn't never")
+
+    /// "do not, do not" is one instruction stumbled over. "not not" stays, as it can be meant.
+    private func removeRepeatedNegations(_ s: inout Segmented) {
+        var i = 0
+        while i < s.words.count {
+            var removed = false
+            for length in [3, 2] where i + 2 * length <= s.words.count {
+                let first = s.words[i..<(i + length)].map(\.lower)
+                guard first == s.words[(i + length)..<(i + 2 * length)].map(\.lower),
+                      first.contains(where: Self.negations.contains), Set(first).count > 1,
+                      s.words[i..<(i + 2 * length - 1)].allSatisfy({ Self.softGap($0.after) && !$0.isProtected })
+                else { continue }
+                s.words[i + length - 1].after = s.words[i + 2 * length - 1].after
+                s.words.removeSubrange((i + length)..<(i + 2 * length))
+                removed = true
+                break
+            }
+            if !removed { i += 1 }
+        }
     }
 
     static func isFiller(_ word: Word) -> Bool {

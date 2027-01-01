@@ -62,6 +62,8 @@ public protocol DictationStore: Sendable {
     func saveFinal(id: UUID, text: String, source: FinalTextSource, cleanupProvider: String?) async throws
     func saveOutcome(id: UUID, _ outcome: DictationOutcome) async throws
     func saveTimings(id: UUID, _ timings: DictationTimings) async throws
+    /// Removes every trace, audio included. For stray taps and key combinations, which are not dictations.
+    func discard(id: UUID) async throws
 }
 
 public enum FinalTextSource: String, Sendable, Codable {

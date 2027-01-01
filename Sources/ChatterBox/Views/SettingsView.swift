@@ -81,7 +81,8 @@ struct ModelSettings: View {
         Form {
             Section("Speech") {
                 ForEach(model.services.list.items(for: .speech)) { ModelRow(model: model, item: $0) }
-                if model.speechProblem {
+                if model.speechLoading.readiness == .preparing { ProgressView("Getting the speech model ready").controlSize(.small) }
+                if model.speechLoading.readiness == .failed {
                     Text("This model could not be loaded. Use Check Files, and download it again if they are damaged.")
                     Button("Try Loading Again") { model.loadLocalModels() }
                 }

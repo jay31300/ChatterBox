@@ -17,14 +17,14 @@ struct CloudSettings: View {
             Section("Speech") {
                 Toggle("Use Deepgram for speech", isOn: $model.settings.cloudSpeechEnabled)
                     .disabled(isPrivate || !model.savedKeys.contains(.deepgram))
-                Hint("Sends your voice and matching dictionary words to Deepgram in Sydney, and asks it not to keep them. "
+                Hint("Sends your voice to Deepgram in Sydney, with up to 100 of your dictionary words every time, and asks it not to keep them. "
                     + "This Mac takes over if it is slow.")
                 KeyField(model: model, service: .deepgram, name: "Deepgram")
             }
             Section("Tidying up") {
                 Toggle("Use a cloud model for tidying", isOn: $model.settings.cloudCleanupEnabled)
                     .disabled(isPrivate || !hasCleanupKey)
-                Hint("Sends the words, never your voice, to a company in the United States.")
+                Hint("Sends the words, never your voice, to a company in the United States. Usually only dictionary words that suit what you said go with them, and never more than 100.")
                 Picker("Try first", selection: $model.preferences.cloudCleanupHost) {
                     ForEach(CloudCleanupHost.allCases, id: \.self) { Text($0.name).tag($0) }
                 }
@@ -35,8 +35,8 @@ struct CloudSettings: View {
                 Hint("Switch on Zero Data Retention in your Groq account, or it may keep text for up to 30 days.")
             }
             Section("Spending this month") {
-                LabeledContent("Estimate", value: (model.spend?.totalAUD ?? 0).formatted(.currency(code: "AUD")))
-                if let spend = model.spend, let words = StatusText.spending(spend) { Text(words) }
+                LabeledContent("Estimate", value: model.spend?.totalAUD.formatted(.currency(code: "AUD")) ?? "Not known")
+                if let words = StatusText.spending(model.spend, settings: model.settings) { Text(words) }
                 Hint("ChatterBox warns you at A$\(Int(SpendStatus.warnAtAUD)) and goes back to this Mac at "
                     + "A$\(Int(SpendStatus.stopAtAUD)). This is an estimate, so set a limit with each company too.")
             }

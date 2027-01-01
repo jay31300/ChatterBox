@@ -61,6 +61,7 @@ import Testing
         func saveFinal(id: UUID, text: String, source: FinalTextSource, cleanupProvider: String?) async throws {}
         func saveOutcome(id: UUID, _ outcome: DictationOutcome) async throws {}
         func saveTimings(id: UUID, _ timings: DictationTimings) async throws {}
+        func discard(id: UUID) async throws {}
     }
 
     @Test func rapidDictationsOnRealThreads() async throws {

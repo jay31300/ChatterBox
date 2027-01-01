@@ -8,20 +8,35 @@ extension HistoryStore {
 
     // MARK: History
 
-    public func recent(limit: Int = 50) throws -> [DictationRecord] {
-        try records("ORDER BY started_at DESC, rowid DESC LIMIT ?", [.int(Int64(max(0, limit)))])
+    /// Rows worth listing: those with text, or with audio that was not cancelled unless asked for.
+    /// Discarded rows never show. Applied in SQL, so hidden rows do not use up a limit.
+    private static func listed(includingCancelled: Bool) -> String {
+        let cancelled = includingCancelled ? "" : "AND outcome IS NOT 'cancelled'"
+        return """
+            outcome IS NOT 'discarded'
+            AND (raw_text IS NOT NULL OR final_text IS NOT NULL OR (has_audio = 1 \(cancelled)))
+            """
     }
 
+    /// Newest first. Pass `includingCancelled` to also get cancelled dictations that only have audio,
+    /// for example in a history window that offers retry.
+    public func recent(limit: Int = 50, includingCancelled: Bool = false) throws -> [DictationRecord] {
+        try records("WHERE \(Self.listed(includingCancelled: includingCancelled))", limit: limit)
+    }
+
+    /// Any row, listed or not. Throws if this one is damaged.
     public func record(id: UUID) throws -> DictationRecord? {
-        try records("WHERE id = ?", [.text(id.uuidString)]).first
+        try db().query("SELECT \(Self.recordColumns) FROM dictations WHERE id = ?", [.text(id.uuidString)])
+            .first.map(decode)
     }
 
     /// Text is encrypted, so SQL cannot search it: the newest `scanning` dictations are decrypted and
     /// filtered in memory, ignoring case and accents. Anything older is not found.
-    public func search(_ query: String, limit: Int = 50, scanning: Int = 2000) throws -> [DictationRecord] {
+    public func search(_ query: String, limit: Int = 50, scanning: Int = 2000,
+                       includingCancelled: Bool = false) throws -> [DictationRecord] {
         guard !query.isEmpty else { return [] }
         var found: [DictationRecord] = []
-        for record in try recent(limit: scanning) where found.count < limit {
+        for record in try recent(limit: scanning, includingCancelled: includingCancelled) where found.count < limit {
             let matches = [record.finalText, record.rawText].contains {
                 $0?.range(of: query, options: [.caseInsensitive, .diacriticInsensitive]) != nil
             }
@@ -35,16 +50,22 @@ extension HistoryStore {
         try records("""
             WHERE (raw_text IS NOT NULL OR final_text IS NOT NULL)
             AND (outcome IS NULL OR outcome NOT IN ('cancelled', 'discarded', 'noSpeech'))
-            ORDER BY started_at DESC, rowid DESC LIMIT 1
-            """).first
+            """, limit: 1).first
     }
 
     /// Dictations a crash left without an outcome, which still have audio worth offering back.
     /// Call at launch, before recording starts.
     public func unfinished() throws -> [DictationRecord] {
-        try records("WHERE outcome IS NULL ORDER BY started_at DESC").filter {
-            guard $0.hasAudio, let audio = try audio(id: $0.id) else { return false }
-            return !audio.samples.isEmpty
+        try records("WHERE outcome IS NULL AND has_audio = 1", limit: .max).filter { record in
+            guard record.hasAudio else { return false }
+            do {
+                guard let audio = try audio(id: record.id) else { return false }
+                if audio.samples.isEmpty, !audio.isComplete { damagedRows.insert(record.id.uuidString) }
+                return !audio.samples.isEmpty
+            } catch {
+                damagedRows.insert(record.id.uuidString)
+                return false
+            }
         }
     }
 
@@ -62,25 +83,56 @@ extension HistoryStore {
         try audio(id: id)?.wav()
     }
 
-    private func records(_ clause: String, _ values: [SQLValue] = []) throws -> [DictationRecord] {
-        try db().query("SELECT \(Self.recordColumns) FROM dictations \(clause)", values).map { row in
-            guard let id = row[0].text.flatMap(UUID.init(uuidString:)), let started = row[1].real else {
-                throw StoreError.corrupted("dictation row")
+    /// Newest first. Damaged rows are counted and passed over, so they neither fail the list
+    /// nor take up a place in it.
+    private func records(_ clause: String, limit: Int) throws -> [DictationRecord] {
+        var found: [DictationRecord] = []
+        var offset = 0
+        while found.count < limit {
+            let page = min(limit - found.count, 500)
+            let rows = try db().query("""
+                SELECT \(Self.recordColumns) FROM dictations \(clause)
+                ORDER BY started_at DESC, rowid DESC LIMIT ? OFFSET ?
+                """, [.int(Int64(page)), .int(Int64(offset))])
+            for row in rows {
+                if let record = readable(row[0].text, { try decode(row) }) { found.append(record) }
             }
-            let target = try unseal(row[2], "dictations.target", id)
-                .map { try JSONDecoder().decode(StoredTarget.self, from: $0) }
-            return DictationRecord(
-                id: id,
-                startedAt: Date(timeIntervalSince1970: started),
-                target: target,
-                rawText: try unseal(row[3], "dictations.raw_text", id).map { String(decoding: $0, as: UTF8.self) },
-                finalText: try unseal(row[4], "dictations.final_text", id).map { String(decoding: $0, as: UTF8.self) },
-                finalSource: row[5].text.flatMap(FinalTextSource.init(rawValue:)),
-                speechProvider: row[6].text,
-                cleanupProvider: row[7].text,
-                outcome: row[8].text.flatMap(DictationOutcome.init(rawValue:)),
-                hasAudio: FileManager.default.fileExists(atPath: audioURL(id).path))
+            if rows.count < page { break }
+            offset += page
         }
+        return found
+    }
+
+    /// Nil, and counted, when a row will not open. The key was proved at launch, so this is damage.
+    private func readable<T>(_ rowID: String?, _ read: () throws -> T) -> T? {
+        do {
+            return try read()
+        } catch {
+            damagedRows.insert(rowID ?? "")
+            return nil
+        }
+    }
+
+    private func decode(_ row: [SQLValue]) throws -> DictationRecord {
+        guard let id = row[0].text.flatMap(UUID.init(uuidString:)), let started = row[1].real else {
+            throw StoreError.corrupted("dictation row")
+        }
+        func open(_ index: Int, _ column: String) throws -> Data? {
+            if case .null = row[index] { return nil }
+            guard let data = try unseal(row[index], column, id) else { throw StoreError.corrupted(column) }
+            return data
+        }
+        return DictationRecord(
+            id: id,
+            startedAt: Date(timeIntervalSince1970: started),
+            target: try open(2, "dictations.target").map { try JSONDecoder().decode(StoredTarget.self, from: $0) },
+            rawText: try open(3, "dictations.raw_text").map { String(decoding: $0, as: UTF8.self) },
+            finalText: try open(4, "dictations.final_text").map { String(decoding: $0, as: UTF8.self) },
+            finalSource: row[5].text.flatMap(FinalTextSource.init(rawValue:)),
+            speechProvider: row[6].text,
+            cleanupProvider: row[7].text,
+            outcome: row[8].text.flatMap(DictationOutcome.init(rawValue:)),
+            hasAudio: FileManager.default.fileExists(atPath: audioURL(id).path))
     }
 
     // MARK: Dictionary
@@ -106,6 +158,16 @@ extension HistoryStore {
 
     public func removeTerm(id: UUID) throws { try removeItem("dictionary", id) }
     public func markTermUsed(id: UUID) throws { try markUsed("dictionary", id) }
+
+    /// Marks every dictionary entry whose term is in `terms`, ignoring case. Others are ignored.
+    public func markTermsUsed(_ terms: [String]) throws {
+        let wanted = Set(terms.map { $0.lowercased() })
+        guard !wanted.isEmpty else { return }
+        let matches = try dictionaryTerms().filter { wanted.contains($0.term.lowercased()) }
+        try db().transaction {
+            for match in matches { try markUsed("dictionary", match.id) }
+        }
+    }
 
     // MARK: Snippets
 
@@ -133,11 +195,13 @@ extension HistoryStore {
         try db().query("""
             SELECT id, body, last_used_at FROM \(table)
             ORDER BY last_used_at IS NULL, last_used_at DESC, created_at DESC
-            """).map { row in
-            guard let id = row[0].text.flatMap(UUID.init(uuidString:)),
-                  let data = try unseal(row[1], "\(table).body", id) else { throw StoreError.corrupted(table) }
-            return (id, try JSONDecoder().decode(Body.self, from: data),
-                    row[2].real.map(Date.init(timeIntervalSince1970:)))
+            """).compactMap { row in
+            readable(row[0].text) {
+                guard let id = row[0].text.flatMap(UUID.init(uuidString:)),
+                      let data = try unseal(row[1], "\(table).body", id) else { throw StoreError.corrupted(table) }
+                return (id, try JSONDecoder().decode(Body.self, from: data),
+                        row[2].real.map(Date.init(timeIntervalSince1970:)))
+            }
         }
     }
 
@@ -212,18 +276,28 @@ extension HistoryStore {
     /// Adds an estimated cloud charge. Stored in millionths of a dollar so totals do not drift.
     public func recordSpend(aud: Double, provider: String) throws {
         guard aud.isFinite, aud > 0 else { return }
-        try db().run("INSERT INTO cloud_spend (recorded_at, provider, micro_aud) VALUES (?, ?, ?)",
-                     [.real(now().timeIntervalSince1970), .text(provider), .int(Int64((aud * 1_000_000).rounded()))])
+        do {
+            _ = try db()
+            try SpendLedger(directory: directory)
+                .add(microAUD: Int64((aud * 1_000_000).rounded()), provider: provider, month: month())
+        } catch {
+            lostSpend = true
+            throw error
+        }
     }
 
     /// This calendar month's estimate, with whether to warn or stop using the cloud.
+    /// Throwing means the spend is unknown, which is not zero: do not use the cloud.
     public func monthlySpend() throws -> SpendStatus {
-        guard let month = calendar.dateInterval(of: .month, for: now()) else {
-            throw StoreError.corrupted("calendar")
-        }
-        let total = try db().query(
-            "SELECT COALESCE(SUM(micro_aud), 0) FROM cloud_spend WHERE recorded_at >= ? AND recorded_at < ?",
-            [.real(month.start.timeIntervalSince1970), .real(month.end.timeIntervalSince1970)]).first?.first?.int ?? 0
+        _ = try db()
+        guard !lostSpend else { throw StoreError.corrupted("spend") }
+        let total = try SpendLedger(directory: directory).total(month: month())
         return SpendStatus(totalAUD: Double(total) / 1_000_000)
+    }
+
+    private func month() throws -> String {
+        let parts = calendar.dateComponents([.year, .month], from: now())
+        guard let year = parts.year, let month = parts.month else { throw StoreError.corrupted("calendar") }
+        return "\(year)-\(month)"
     }
 }

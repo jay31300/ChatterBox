@@ -8,6 +8,14 @@ struct CursorText: Sendable, Equatable {
     var after: String?
 }
 
+/// How far a dictation may be changed to suit the text around the cursor.
+public enum CursorFitting: Sendable, Equatable {
+    /// Spacing, the first capital and the last full stop.
+    case full
+    /// Only a space in front. The words go in exactly as they are.
+    case spacingOnly
+}
+
 /// Decides how a dictation is fitted to what surrounds it.
 enum CursorFitPlan {
     /// Enough to see the end of the last sentence and any open quotation mark.
@@ -24,7 +32,7 @@ enum CursorFitPlan {
         init?(text: String, from old: InsertionTarget, to new: InsertionTarget,
               age: Duration, charactersAfterwards: Int?) {
             guard age < CursorFitPlan.memory, old.processID == new.processID, old.bundleID == new.bundleID,
-                  old.elementID == new.elementID, !text.isEmpty else { return nil }
+                  FieldIdentity.isSame(old.elementID, new.elementID), !text.isEmpty else { return nil }
             tail = String(text.suffix(CursorFitPlan.reach))
             fieldShowedText = (charactersAfterwards ?? 0) > 0
         }
@@ -37,13 +45,12 @@ enum CursorFitPlan {
     }
 
     static func fit(
-        _ text: String, category: AppCategory, around: CursorText?, previous: Previous?
+        _ text: String, category: AppCategory, around: CursorText?, previous: Previous?,
+        fitting: CursorFitting = .full
     ) -> String {
         guard readsSurroundings(category) else {
             // Two dictations in a row must still not run together, and a space is all that needs.
-            guard let previous else { return text }
-            let spaced = CursorFit.fit(text, before: previous.tail, after: nil)
-            return addsSpace(spaced, to: text) ? " " + text : text
+            return spaced(text, after: previous?.tail)
         }
         var before = around?.before
         if before == nil { before = previous?.tail }
@@ -51,18 +58,26 @@ enum CursorFitPlan {
             // Some editors report an empty field whatever is in it. We know we just put text there.
             before = previous.tail
         }
+        if fitting == .spacingOnly { return spaced(text, after: before) }
         let fitted = CursorFit.fit(text, before: before, after: around?.after)
         return fitted.isEmpty ? text : fitted
     }
 
     /// Fits the other version of a dictation into the place the first one was in.
     static func fitSwap(
-        _ text: String, category: AppCategory, around: CursorText?, hadSpaceAdded: Bool
+        _ text: String, category: AppCategory, around: CursorText?, hadSpaceAdded: Bool,
+        fitting: CursorFitting = .full
     ) -> String {
         if readsSurroundings(category), let around, around.before != nil {
-            return fit(text, category: category, around: around, previous: nil)
+            return fit(text, category: category, around: around, previous: nil, fitting: fitting)
         }
         return hadSpaceAdded && text.first?.isWhitespace == false ? " " + text : text
+    }
+
+    /// Borrows the full rules to decide on the space, then leaves everything else alone.
+    private static func spaced(_ text: String, after before: String?) -> String {
+        guard let before else { return text }
+        return addsSpace(CursorFit.fit(text, before: before, after: nil), to: text) ? " " + text : text
     }
 
     static func addsSpace(_ fitted: String, to text: String) -> Bool {

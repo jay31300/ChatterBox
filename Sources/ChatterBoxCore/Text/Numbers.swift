@@ -39,6 +39,12 @@ enum NumberParser {
         }
     }
 
+    /// Digits, perhaps with an ordinal ending.
+    private static func isFigure(_ part: String) -> Bool {
+        let digits = part.prefix { $0.isNumber }
+        return !digits.isEmpty && ["", "st", "nd", "rd", "th"].contains(String(part.dropFirst(digits.count)))
+    }
+
     private struct Token {
         var text: String
         var word: Int
@@ -50,9 +56,12 @@ enum NumberParser {
         for (i, word) in s.words.enumerated() {
             let lower = word.lower
             let parts = lower.split(separator: "-").map(String.init)
-            if parts.count > 1 && parts.allSatisfy({ isNumberWord($0) || ordinals[$0] != nil || $0.allSatisfy(\.isNumber) }) {
+            if parts.count > 1 && parts.allSatisfy({ isNumberWord($0) || ordinals[$0] != nil || isFigure($0) }) {
+                // "4-18" is a range or a score, but "555-1234" is one number.
+                let range = parts.allSatisfy { $0.first?.isNumber == true && $0.prefix { $0.isNumber }.count < 3 }
                 for (k, part) in parts.enumerated() {
-                    tokens.append(Token(text: part, word: i, after: k == parts.count - 1 ? word.after : "-"))
+                    let joint = range ? "–" : "-"
+                    tokens.append(Token(text: part, word: i, after: k == parts.count - 1 ? word.after : joint))
                 }
             } else {
                 tokens.append(Token(text: lower, word: i, after: word.after))
@@ -184,9 +193,18 @@ enum NumberParser {
         switch suffix {
         case "am", "a.m": suffix = "am"
         case "pm", "p.m": suffix = "pm"
+        case "k": if let n = Double(value) { value = String(Int((n * 1_000).rounded())) }; suffix = ""
         default: suffix = ""
         }
         return Parsed(value: value, end: 0, suffix: suffix)
+    }
+
+    /// "600k" and "six hundred k" are 600,000.
+    private static func thousands(_ value: inout String, _ end: inout Int, _ tokens: [Token]) {
+        guard end < tokens.count, tokens[end].text == "k", tokens[end - 1].after == " ",
+              let number = Double(value) else { return }
+        value = String(Int((number * 1_000).rounded()))
+        end += 1
     }
 
     private static func one(_ tokens: [Token], _ start: Int) -> Parsed? {
@@ -195,6 +213,12 @@ enum NumberParser {
 
         if var parsed = digits(first) {
             var end = start + 1
+            // "2 point 4" is the same as "2.4".
+            while end + 1 < tokens.count, tokens[end].text == "point", isFigure(tokens[end + 1].text) {
+                parsed.value += "." + tokens[end + 1].text
+                end += 2
+            }
+            thousands(&parsed.value, &end, tokens)
             if end < tokens.count, let scale = scales[tokens[end].text], let value = Double(parsed.value) {
                 parsed.value = String(Int((value * Double(scale)).rounded()))
                 end += 1
@@ -251,15 +275,17 @@ enum NumberParser {
         }
         guard used else { return nil }
         var value = String(total + current)
-        if i + 1 < tokens.count && tokens[i].text == "point" {
+        // Repeats for version numbers: "two point four point one".
+        while i + 1 < tokens.count && tokens[i].text == "point" {
             var k = i + 1
             var fraction = ""
             while k < tokens.count, let v = units[tokens[k].text], v < 10 {
                 fraction += String(v)
                 k += 1
             }
-            if !fraction.isEmpty {
-                value = decimal(value + "." + fraction)
+            if fraction.isEmpty { break }
+            do {
+                value = value.contains(".") ? value + "." + fraction : decimal(value + "." + fraction)
                 i = k
                 if i < tokens.count, let scale = scales[tokens[i].text], let number = Double(value) {
                     value = String(Int((number * Double(scale)).rounded()))
@@ -267,6 +293,7 @@ enum NumberParser {
                 }
             }
         }
+        thousands(&value, &i, tokens)
         let single = i == start + 1
         return Parsed(value: value, end: i, soft: single && (first == "one" || ordinals[first] != nil))
     }

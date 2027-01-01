@@ -19,11 +19,17 @@ enum PillMapping {
     static let setUpNeeded = PillDisplay.message(
         "ChatterBox needs its speech model before it can listen.", action: "Set up")
 
+    /// What to show at once when a card is closed. Nil while recording, because then the session puts
+    /// the recording back on screen, and the microphone must never be on out of sight.
+    static func afterClosing(_ state: PillState, context: Context) -> PillDisplay? {
+        state.isRecording ? nil : display(for: .resting, context: context)
+    }
+
     static func display(for state: PillState, context: Context) -> PillDisplay {
         switch state {
         case .resting, .inserted: context.showsRestingPill ? .resting : .hidden
         case .starting: .starting
-        case .listening: context.secureInputIsOn ? .handsFree(nearlyOutOfTime: false) : .listening
+        case .listening: context.secureInputIsOn ? .listeningWithCancel : .listening
         case .handsFree(_, let endingSoon): .handsFree(nearlyOutOfTime: endingSoon)
         case .working: .working
         case .cancelled: .message("Cancelled.", action: "Undo")

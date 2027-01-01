@@ -36,13 +36,15 @@ final class AppModel {
     var modelStates: [String: ModelState] = [:]
     var savedKeys: Set<KeyService> = []
     var spend: SpendStatus?
-    var speechProblem = false
+    var speechLoading = SpeechLoading()
 
     var storeProblem: StoreProblem?
     var historyFailed = false
     var recent: [DictationRecord] = []
     var terms: [DictionaryTerm] = []
     var unfinished: [DictationRecord] = []
+    /// Damaged dictations the store had to leave out of its lists.
+    var skippedRows = 0
     /// Goes up whenever history changes, so an open history window knows to read it again.
     var historyVersion = 0
     /// One sentence for the settings window, such as a change that could not be saved.
@@ -62,11 +64,11 @@ final class AppModel {
     @ObservationIgnored var shown = PillDisplay.hidden
     /// Shown instead of the session's state until that next changes.
     @ObservationIgnored var standIn: PillDisplay?
-    /// The text on a card that this app, not the session, put up.
-    @ObservationIgnored var standInText: String?
-    /// The session only remembers what it inserted itself, so after a launch history is asked instead.
+    /// Whether there is text to paste again, even when history is not being kept.
     @ObservationIgnored var sessionHasResult = false
     @ObservationIgnored var applying: Task<Void, Never>?
+    /// Recordings being put through again, so that they can be stopped.
+    @ObservationIgnored var retries: [UUID: Retry] = [:]
     @ObservationIgnored var writing: Task<Void, Never>?
     @ObservationIgnored var pressure = MemoryPressure.normal
     @ObservationIgnored var pressureSource: (any DispatchSourceMemoryPressure)?
@@ -109,6 +111,9 @@ final class AppModel {
         }
     }
 
+    /// Deepgram needs no preparing, so a slow or broken local model does not hold anybody up.
+    var speechReadiness: SpeechReadiness { plan.usesCloudSpeech ? .ready : speechLoading.readiness }
+
     var hotkey: DictationKey { settings.hotkey.key }
 
     var condition: StatusText.Condition {
@@ -148,9 +153,10 @@ final class AppModel {
         services.context.stopPreparingApps()
         services.panel.close()
         await writing?.value
-        await services.inserter.finish()
+        // Not waiting for a slow app to read the clipboard, because this process may be ended meanwhile.
+        services.inserter.settleNow()
         // The clean-up engine must be taken down in an orderly way, or it crashes as the app ends.
-        for provider in registry.localProviders { await provider.unload() }
+        for model in registry.inMemory { await model.unloadNow() }
     }
 
     func setPaused(_ paused: Bool) {
@@ -174,7 +180,9 @@ final class AppModel {
         facts.hotkey = hotkey
         facts.globeKey = GlobeKeySetting().read()
         facts.keepsGlobeKey = preferences.keepsGlobeKey
-        facts.hasSpeechModel = plan.canListen
+        facts.speech = speechReadiness
+        facts.hasSettledCleanup = plan.cleanup != nil || settings.cleanupLevel == .none
+            || preferences.localCleanup == .rulesOnly || preferences.skipsCleanupModel
         facts.hasPractised = preferences.hasPractised
         facts.hasTypedInRealApp = preferences.hasTypedInRealApp
         guard facts != old else { return }

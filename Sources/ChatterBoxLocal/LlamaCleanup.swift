@@ -13,6 +13,8 @@ public actor LlamaCleanup: CleanupProvider {
     private let useGPU: Bool
     private var engine: LlamaEngine?
     private var loading: Task<LlamaEngine, any Error>?
+    /// Raised by `unload`, so a load that was already running does not stay in memory afterwards.
+    private var generation = 0
 
     public init(id: String, file: URL, version: String, format: PromptFormat, useGPU: Bool = true) {
         self.id = id
@@ -38,6 +40,7 @@ public actor LlamaCleanup: CleanupProvider {
     }
 
     public func unload() async {
+        generation += 1
         loading?.cancel()
         loading = nil
         engine = nil
@@ -67,9 +70,11 @@ public actor LlamaCleanup: CleanupProvider {
         let path = file.path, useGPU = useGPU
         let task = Task.detached(priority: .userInitiated) { try LlamaEngine(path: path, useGPU: useGPU) }
         loading = task
-        defer { loading = nil }
+        let current = generation
+        defer { if current == generation { loading = nil } }
         let loaded = try await task.value
-        engine = loaded
+        // If unloaded meanwhile, the caller may finish with this copy and it is then freed.
+        if current == generation { engine = loaded }
         return loaded
     }
 }

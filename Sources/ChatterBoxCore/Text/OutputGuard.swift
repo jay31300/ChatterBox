@@ -60,7 +60,11 @@ public struct OutputGuard: Sendable {
         }
         if let reason = wrapper(trimmed, original) { return .rejected(reason: reason) }
 
-        let src = analyse(original), out = analyse(trimmed)
+        // Both texts are put in written form, so "p m" matches "pm" and a spoken address a typed one.
+        let forms = SpokenForms(lenient: true)
+        let typed = forms.written(trimmed)
+        let heard = withoutAsides(forms.written(original), unlessIn: typed)
+        let src = analyse(heard), out = analyse(typed)
         let medium = context.level == .medium
         if out.words.words.isEmpty && !src.words.words.isEmpty { return .rejected(reason: "empty") }
 
@@ -78,7 +82,7 @@ public struct OutputGuard: Sendable {
         let floor = src.hasCue ? 0.15 : (medium ? 0.5 : 0.65)
         if after < (before * floor).rounded(.down) - (src.hasCue ? 0 : 1) { return .rejected(reason: "too-short") }
 
-        if let reason = addresses(original, trimmed) { return .rejected(reason: reason) }
+        if let reason = addresses(heard, typed) { return .rejected(reason: reason) }
         if let reason = numbers(src, out) { return .rejected(reason: reason) }
         if let reason = negations(src, out) { return .rejected(reason: reason) }
         if let reason = wording(src, out, context: context) { return .rejected(reason: reason) }
@@ -105,6 +109,25 @@ public struct OutputGuard: Sendable {
             return "preamble"
         }
         return nil
+    }
+
+    /// ", I don't know," in mid-sentence is thinking aloud, which a model may drop.
+    private func withoutAsides(_ source: String, unlessIn candidate: String) -> String {
+        guard source.range(of: "know", options: .caseInsensitive) != nil else { return source }
+        var s = Segmented(source)
+        let kept = Segmented(candidate).words.filter { $0.lower == "know" }.count
+        guard s.words.filter({ $0.lower == "know" }).count > kept else { return source }
+        var i = 1
+        while i + 2 < s.words.count {
+            let setOff = s.words[i - 1].after.contains(",") || ["like", "or"].contains(s.words[i - 1].lower)
+            if s.words[i].lower == "i", s.words[i + 1].lower == "don't", s.words[i + 2].lower == "know", setOff,
+               i + 3 == s.words.count || s.words[i + 2].after.contains(",") {
+                s.words.removeSubrange(i..<(i + 3))
+            } else {
+                i += 1
+            }
+        }
+        return s.text
     }
 
     // MARK: Reading
@@ -231,11 +254,27 @@ public struct OutputGuard: Sendable {
         return pairs
     }
 
+    private static let money = CommonWords.set("""
+    price priced cost costs pay paid paying charge charged rent fee fees budget quote quoted invoice total deposit
+    sell sold selling buy bought worth spend spent salary owe owes offer offered
+    """)
+
+    private func isPrice(_ item: NumberItem, in src: Analysis) -> Bool {
+        let words = src.words.words
+        let near = max(0, item.words.lowerBound - 6)..<min(words.count, item.words.upperBound + 3)
+        return words[near].contains { Self.money.contains($0.lower) }
+    }
+
     private func numbers(_ src: Analysis, _ out: Analysis) -> String? {
         let written = Set(out.numbers.map(\.key))
         let sourceKeys = src.numbers.map { item -> String in
-            guard let price = item.asPrice, item.unit.isEmpty else { return item.key }
-            return [price + "$", price].first { written.contains($0) } ?? item.key
+            guard item.unit.isEmpty else { return item.key }
+            if let price = item.asPrice, let match = [price + "$", price].first(where: written.contains) { return match }
+            // "the rent is eighteen hundred" may be written with a dollar sign.
+            if !written.contains(item.key), written.contains(item.value + "$"), isPrice(item, in: src) {
+                return item.value + "$"
+            }
+            return item.key
         }
         let pairs = align(sourceKeys, out.numbers.map(\.key))
         let keptSource = Set(pairs.map(\.0)), keptOut = Set(pairs.map(\.1))

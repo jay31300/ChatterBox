@@ -118,12 +118,15 @@ def main():
     ap.add_argument("--split", choices=["dev", "test", "all"], default="all")
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--threads", type=int, default=3)
+    ap.add_argument("--app-prompts", type=Path,
+                    help="use the app's own prompts, written by EvalPipelineTests, in place of the shared one")
     ap.add_argument("--max-tokens", type=int, default=384)
     args = ap.parse_args()
     spec = MODELS[args.model]
     cases = [c for c in load_jsonl(args.cases) if args.split in ("all", c["split"])]
     args.out.parent.mkdir(parents=True, exist_ok=True)
     # Resume, so a stopped run on a shared machine does not start again.
+    app_prompts = {p["id"]: p["messages"] for p in load_jsonl(args.app_prompts)} if args.app_prompts else None
     done = {o["id"] for o in load_jsonl(args.out)} if args.out.exists() else set()
     server = None
     if spec["style"] != "rules":
@@ -146,7 +149,7 @@ def main():
                     if spec["style"] == "spokenly":
                         prompt = spokenly_prompt(case)
                     else:
-                        messages = (shared_messages(case) if spec["style"] == "shared"
+                        messages = (app_prompts[case["id"]] if app_prompts else shared_messages(case) if spec["style"] == "shared"
                                     else [{"role": "user", "content": f"{system}\n\n{case['raw']}"}])
                         prompt = server.post("/apply-template", {
                             "messages": messages, "chat_template_kwargs": {"enable_thinking": False}})["prompt"]

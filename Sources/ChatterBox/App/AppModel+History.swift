@@ -13,6 +13,7 @@ extension AppModel {
             historyFailed = false
             // A failed tidy-up must not stop the app from starting.
             try? await store.purge()
+            await seedLastResult(from: store)
             unfinished = (try? await store.unfinished()) ?? []
             spend = try? await store.monthlySpend()
             await services.controller.seedCleanupTimes(Self.cleanupTimes((try? await store.performanceLog(limit: 50)) ?? []))
@@ -23,6 +24,12 @@ extension AppModel {
         await refreshTerms()
         await refreshHistory()
         replan()
+    }
+
+    /// So that Paste Last works before the first dictation after a launch.
+    private func seedLastResult(from store: HistoryStore) async {
+        guard let text = try? await store.lastResult()?.bestText else { return }
+        await services.controller.seedLastResult(text: text)
     }
 
     static func problem(_ error: any Error) -> StoreProblem {
@@ -50,6 +57,7 @@ extension AppModel {
         } else {
             recent = []
         }
+        skippedRows = (try? await services.store.current().skippedRowCount) ?? 0
         historyVersion += 1
     }
 
@@ -75,6 +83,14 @@ extension AppModel {
         services.pipeline.update(dictionary: terms.map { DictionaryEntry($0) })
     }
 
+    /// The most recently used words come first, because recognisers are given only the first 100.
+    func termsWereUsed(_ used: [String]) async {
+        guard let store = try? services.store.current() else { return }
+        try? await store.markTermsUsed(used)
+        await refreshTerms()
+        replan()
+    }
+
     func changeTerms(_ work: @escaping @Sendable (HistoryStore) async throws -> Void) {
         save(work)
         let written = writing
@@ -87,37 +103,56 @@ extension AppModel {
 
     // MARK: Trying again
 
-    enum RetryProblem: Error { case noSound, noModel, nothingHeard, failed }
+    enum RetryProblem: Error { case noSound, noModel, nothingHeard, stopped, failed }
+
+    struct Retry {
+        var usesCloudSpeech: Bool
+        var work: Task<Void, any Error>
+    }
 
     /// Makes new text from a saved recording. Cloud speech is used only when asked for and allowed.
     func retry(_ record: DictationRecord, inCloud: Bool = false) async throws(RetryProblem) {
+        guard retries[record.id] == nil else { throw .failed }
         let choices = registry.choices
         guard let speech = inCloud ? choices.cloudSpeech : choices.localSpeech ?? choices.cloudSpeech else {
             throw .noModel
         }
+        let work = Task { try await reprocess(record, speech: speech) }
+        retries[record.id] = Retry(usesCloudSpeech: speech.location.leavesMac, work: work)
+        defer { retries[record.id] = nil }
         do {
-            let store = try services.store.current()
-            guard let sound = try await store.audio(id: record.id), !sound.samples.isEmpty else { throw RetryProblem.noSound }
-            let context = TextContext(
-                vocabulary: Array(terms.map(\.term).prefix(PersonalDictionary.modelTermLimit)),
-                appCategory: record.target?.category ?? .other, level: settings.cleanupLevel)
-            let output = try await Reprocessor(speech: speech, cleanup: choices.cleanup, pipeline: services.pipeline)
-                .run(sound.chunk, context: context)
-            try await store.saveRaw(id: record.id, text: output.raw, speechProvider: output.speechProvider)
-            try await store.saveFinal(
-                id: record.id, text: output.text, source: output.source, cleanupProvider: output.cleanupProvider)
-            if record.outcome != .inserted, record.outcome != .insertedUnconfirmed {
-                try await store.saveOutcome(id: record.id, .notInserted)
-            }
-        } catch let problem as RetryProblem {
-            throw problem
-        } catch Reprocessor.Failure.nothingHeard {
-            throw .nothingHeard
+            try await work.value
         } catch {
+            if work.isCancelled { throw .stopped }
+            if let problem = error as? RetryProblem { throw problem }
+            if case Reprocessor.Failure.nothingHeard = error { throw .nothingHeard }
             throw .failed
         }
         unfinished.removeAll { $0.id == record.id }
         await refreshHistory()
+    }
+
+    private func reprocess(_ record: DictationRecord, speech: any SpeechProvider) async throws {
+        let store = try services.store.current()
+        guard let sound = try await store.audio(id: record.id), !sound.samples.isEmpty else { throw RetryProblem.noSound }
+        let context = TextContext(
+            vocabulary: Array(terms.map(\.term).prefix(PersonalDictionary.modelTermLimit)),
+            appCategory: record.target?.category ?? .other, level: settings.cleanupLevel)
+        let reprocessor = Reprocessor(
+            speech: speech, cleanup: { @MainActor [weak self] in self?.registry.choices.cleanup },
+            pipeline: services.pipeline)
+        let output = try await reprocessor.run(sound.chunk, context: context)
+        try await store.saveRaw(id: record.id, text: output.raw, speechProvider: output.speechProvider)
+        try await store.saveFinal(
+            id: record.id, text: output.text, source: output.source, cleanupProvider: output.cleanupProvider)
+        if record.outcome != .inserted, record.outcome != .insertedUnconfirmed {
+            try await store.saveOutcome(id: record.id, .notInserted)
+        }
+    }
+
+    /// Called the moment the cloud is switched off. Their recordings are untouched.
+    func stopCloudRetries(usedCloudCleanup: Bool) {
+        for retry in retries.values where retry.usesCloudSpeech || usedCloudCleanup { retry.work.cancel() }
     }
 
     /// Recovers everything a crash left behind. Returns how many became text.
@@ -143,16 +178,25 @@ extension AppModel {
 
     func delete(_ ids: [UUID]) async {
         guard let store = try? services.store.current() else { return }
+        let last = try? await store.lastResult()?.id
         for id in ids {
             do { try await store.delete(id: id) } catch { notice = "That dictation could not be deleted." }
         }
         unfinished.removeAll { ids.contains($0.id) }
+        if let last, ids.contains(last) {
+            // Deleted text must not come back through Paste Last.
+            await services.controller.forgetLastResult()
+            sessionHasResult = false
+            await seedLastResult(from: store)
+        }
         await refreshHistory()
     }
 
     /// Everything the user said, taught or chose. Models and cloud keys are kept and can be removed separately.
     func deleteEverything() async {
         await writing?.value
+        for retry in retries.values { retry.work.cancel() }
+        await services.controller.forgetLastResult()
         do {
             if let store = try? services.store.current() {
                 services.store.replace(with: nil)

@@ -2,6 +2,21 @@ import AppKit
 import Foundation
 import Synchronization
 
+/// Limits how much of the old clipboard is copied, because copying holds up the paste.
+struct SnapshotBudget {
+    var bytesLeft: Int
+    let deadline: ContinuousClock.Instant
+
+    /// A single slow or huge type is dropped and the rest are still kept.
+    mutating func accepts(_ size: Int) -> Bool {
+        guard size <= bytesLeft else { return false }
+        bytesLeft -= size
+        return true
+    }
+
+    func hasTime(at now: ContinuousClock.Instant) -> Bool { now < deadline }
+}
+
 /// A copy of what was on the clipboard, so that it can be put back.
 struct ClipboardSnapshot: Sendable, Equatable {
     struct Entry: Sendable, Equatable {
@@ -11,9 +26,12 @@ struct ClipboardSnapshot: Sendable, Equatable {
 
     var items: [[Entry]] = []
 
-    /// Nil when it should not or cannot be copied: macOS would ask the user first, or it is too big.
+    /// Nil when it should not or cannot be kept: macOS would ask the user first, or a whole item was too
+    /// big or slow. Formats over the limits are left out, so a picture may come back in one format only.
     @MainActor
-    static func capture(from pasteboard: NSPasteboard, limit: Int = 50_000_000) -> ClipboardSnapshot? {
+    static func capture(
+        from pasteboard: NSPasteboard, limit: Int = 20_000_000, time: Duration = .milliseconds(200)
+    ) -> ClipboardSnapshot? {
         if #available(macOS 15.4, *) {
             // A permission question in the middle of a paste would steal focus from the text field.
             switch pasteboard.accessBehavior {
@@ -22,17 +40,30 @@ struct ClipboardSnapshot: Sendable, Equatable {
             }
         }
         var snapshot = ClipboardSnapshot()
-        var size = 0
+        var budget = SnapshotBudget(bytesLeft: limit, deadline: .now + time)
+        var leftSomethingOut = false
         for item in pasteboard.pasteboardItems ?? [] {
             var entries: [Entry] = []
             // Promised files cannot be copied without creating them.
             for type in item.types where !type.rawValue.contains("promised-file") {
+                // Checked before each type. One that is slow to arrive cannot be interrupted.
+                guard budget.hasTime(at: .now) else {
+                    leftSomethingOut = true
+                    break
+                }
                 guard let data = item.data(forType: type) else { continue }
-                size += data.count
-                guard size <= limit else { return nil }
+                guard budget.accepts(data.count) else {
+                    leftSomethingOut = true
+                    continue
+                }
                 entries.append(Entry(type: type.rawValue, data: data))
             }
-            if !entries.isEmpty { snapshot.items.append(entries) }
+            if !entries.isEmpty {
+                snapshot.items.append(entries)
+            } else if leftSomethingOut {
+                // Putting back three of five copied files would be worse than putting back none.
+                return nil
+            }
         }
         return snapshot
     }

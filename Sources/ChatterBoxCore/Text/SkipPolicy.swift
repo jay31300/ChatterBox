@@ -11,7 +11,7 @@ public struct SkipPolicy: Sendable {
         "semicolon", "new line", "next line", "newline", "new paragraph", "line break", "bullet", "bullet point",
         "open bracket", "close bracket", "open quote", "close quote", "quote unquote", "hyphen", "dash", "slash",
         "at sign", "dot com", "dot au", "smiley face", "emoji", "press enter",
-        "percent", "dollars",
+        "percent", "dollars", "like you know",
     ])
     private static let listWords = CommonWords.set("first firstly second secondly third thirdly next finally lastly")
 

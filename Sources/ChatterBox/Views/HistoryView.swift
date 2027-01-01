@@ -25,6 +25,9 @@ struct HistoryView: View {
             }
             .padding(12)
             Divider()
+            if let words = StatusText.skipped(model.skippedRows) {
+                Hint(words).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 12).padding(.vertical, 6)
+            }
             HSplitView {
                 list.frame(minWidth: 260, idealWidth: 320)
                 detail.frame(minWidth: 340, maxWidth: .infinity, maxHeight: .infinity)
@@ -77,10 +80,9 @@ struct HistoryView: View {
             if Task.isCancelled { return }
         }
         guard let store = try? model.services.store.current() else { return records = [] }
-        let found = query.isEmpty ? try? await store.recent(limit: 200) : try? await store.search(query, limit: 200)
+        let found = query.isEmpty ? try? await store.recent(limit: 200, includingCancelled: true) : try? await store.search(query, limit: 200, includingCancelled: true)
         guard !Task.isCancelled else { return }
-        // Discarded taps hold nothing worth showing.
-        records = (found ?? []).filter { $0.outcome != .discarded && ($0.hasAudio || $0.bestText != nil) }
+        records = found ?? []
         if !records.contains(where: { $0.id == selection }) { selection = records.first?.id }
     }
 
@@ -92,7 +94,7 @@ struct HistoryView: View {
 
 struct DeleteEverythingButton: View {
     static let explanation = "This deletes every dictation, recording, dictionary term and setting on this Mac. "
-        + "It cannot be undone. Downloaded models and cloud keys stay until you remove them."
+        + "It cannot be undone. Downloaded models, cloud keys and this month’s spending total stay."
     let model: AppModel
 
     var body: some View {

@@ -8,3 +8,4 @@ models/*.gguf
 eval/private/
 __pycache__/
 .venv/
+eval/results/

@@ -35,6 +35,7 @@ final class AppServices {
     let store = LiveStore()
     let pipeline = LivePipeline()
     let health = ProviderHealthTracker()
+    let cloud = CloudPermit()
     let listener = KeyListener()
     let context = AppContext()
     let microphone: MicrophoneCapture
@@ -96,7 +97,8 @@ final class AppServices {
 
     func makeBuilders() -> ProviderBuilders {
         let keys = StoredKeys(secrets: secrets)
-        let meter = CloudMeter(health: health) { [output] in output.yield(.spent($0, provider: $1)) }
+        let meter = CloudMeter(
+            health: health, spent: { [output] in output.yield(.spent($0, provider: $1)) }, permit: cloud)
         let engines = folder.appendingPathComponent("Engines", isDirectory: true)
         let versions = Dictionary(catalogue.models.map { ($0.id, $0.revision ?? $0.id) }) { first, _ in first }
         return ProviderBuilders(

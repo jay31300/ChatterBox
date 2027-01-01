@@ -172,6 +172,28 @@ import Testing
             snapshot.write(to: pasteboard)
             #expect(pasteboard.string(forType: .string) == "before")
             #expect(ClipboardSnapshot.capture(from: pasteboard, limit: 2) == nil)
+            #expect(ClipboardSnapshot.capture(from: pasteboard, time: .zero) == nil)
+        }
+    }
+
+    @Test func dropsWhatIsTooBigAndKeepsTheRest() {
+        withPasteboard { pasteboard in
+            let item = NSPasteboardItem()
+            item.setData(Data(count: 5_000), forType: NSPasteboard.PasteboardType("com.example.big"))
+            item.setData(Data(count: 10), forType: NSPasteboard.PasteboardType("com.example.small"))
+            pasteboard.clearContents()
+            pasteboard.writeObjects([item])
+            guard let snapshot = ClipboardSnapshot.capture(from: pasteboard, limit: 100) else { return }
+            #expect(snapshot.items.first?.map(\.type) == ["com.example.small"])
+        }
+    }
+
+    @Test func quittingWithNoPasteRunningLeavesTheClipboardAlone() {
+        withPasteboard { pasteboard in
+            let inserter = PasteInserter(context: AppContext(), pasteboard: pasteboard)
+            put("before", on: pasteboard)
+            inserter.settleNow()
+            #expect(pasteboard.string(forType: .string) == "before")
         }
     }
 }

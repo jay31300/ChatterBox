@@ -30,8 +30,24 @@ public protocol TextPipeline: Sendable {
     func accept(candidate: String, for source: String, context: TextContext) -> GuardVerdict
     /// House style for a model's text that passed the check, such as Australian spelling and dates.
     func polish(_ accepted: String, from source: String, context: TextContext) -> String
+    /// Dictionary terms worth giving the clean-up model for this transcript, closest first, 100 at most.
+    func relevantTerms(for transcript: String, context: TextContext) -> [String]
 }
 
 extension TextPipeline {
     public func polish(_ accepted: String, from source: String, context: TextContext) -> String { accepted }
+
+    /// Knows only the spellings in `context`. Pipelines with a dictionary can also use its
+    /// "sounds like" phrases, and wrappers must pass the call on to benefit.
+    public func relevantTerms(for transcript: String, context: TextContext) -> [String] {
+        PersonalDictionary(context.vocabulary.map { DictionaryEntry(term: $0) }).relevantTerms(for: transcript)
+    }
+}
+
+extension StandardTextPipeline {
+    public func relevantTerms(for transcript: String, context: TextContext) -> [String] {
+        // Its own entries come first, because a repeated term keeps the first one's details.
+        PersonalDictionary(dictionary.entries + context.vocabulary.map { DictionaryEntry(term: $0) })
+            .relevantTerms(for: transcript)
+    }
 }

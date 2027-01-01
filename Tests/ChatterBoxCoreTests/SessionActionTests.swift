@@ -4,8 +4,8 @@ import Testing
 
 @Suite(.timeLimit(.minutes(1))) struct SessionCancelTests {
     /// Starting, listening, tail, transcribing, and cleaning up.
-    @Test(arguments: [5, 1_000, 2_100, 2_200, 2_300], [true, false])
-    func cancelAtEachStageInsertsNothing(at time: Int, offerUndo: Bool) async throws {
+    @Test(arguments: [5, 1_000, 2_100, 2_200, 2_300])
+    func cancelAtEachStageInsertsNothing(at time: Int) async throws {
         try await Simulation.run { sim in
             let cleaner = sim.cleanup("local", .text("Cleaned."), location: .inApp)
             let s = await SessionScenario(sim, providers: ProviderChoices(localSpeech: sim.speech(), cleanup: cleaner))
@@ -13,10 +13,10 @@ import Testing
             await sim.until(min(time, 2_000))
             if time > 2_000 { s.stop() }
             await sim.until(time)
-            s.controller.send(.cancel(offerUndo: offerUndo))
+            s.controller.send(.cancel(offerUndo: true))
             await sim.wait(1)
             let hasAudio = time > 40
-            #expect(s.pills.values.last == (offerUndo && hasAudio ? .cancelled : .resting))
+            #expect(s.pills.values.last == (hasAudio ? .cancelled : .resting))
             await sim.until(20_000)
             #expect(await s.inserter.calls == 0)
             #expect(await s.store.record(0)?.outcome == .cancelled)
@@ -45,16 +45,34 @@ import Testing
         }
     }
 
-    @Test func discardIsSilent() async throws {
+    @Test(arguments: [DictationCommand.discard, .cancel(offerUndo: false)], [5, 500])
+    func strayTapsAndKeyCombinationsLeaveNoTrace(command: DictationCommand, at time: Int) async throws {
         try await Simulation.run { sim in
             let s = await SessionScenario(sim, providers: ProviderChoices(localSpeech: sim.speech()))
             s.start()
-            await sim.until(500)
-            s.controller.send(.discard)
+            await sim.until(time)
+            s.controller.send(command)
             await sim.until(5_000)
-            #expect(await s.store.record(0)?.outcome == .discarded)
-            #expect(s.pillSteps == ["resting", "starting", "listening", "resting"])
+            #expect(await s.store.records.isEmpty)
+            #expect(await s.store.discarded.count == 1)
+            #expect(s.pillSteps == ["resting", "starting"] + (time > 40 ? ["listening"] : []) + ["resting"])
             #expect(await s.inserter.calls == 0)
+            #expect(s.events.values.isEmpty)
+        }
+    }
+
+    @Test(arguments: [DictationCommand.discard, .cancel(offerUndo: false)])
+    func aLateDiscardNeverTouchesAFinishedRecording(command: DictationCommand) async throws {
+        try await Simulation.run { sim in
+            let s = await SessionScenario(sim, providers: ProviderChoices(localSpeech: sim.speech()))
+            s.start()
+            await sim.until(2_000)
+            s.stop()
+            await sim.until(2_100)
+            s.controller.send(command)
+            await sim.until(5_000)
+            #expect(await s.inserted == ["hello there"])
+            #expect(await s.store.record(0)?.outcome == .inserted)
         }
     }
 
@@ -174,7 +192,7 @@ import Testing
             s.controller.send(.cancel(offerUndo: false))
             await sim.until(8_000)
             #expect(await s.inserted == ["hello there"])
-            #expect(await s.store.record(1)?.outcome == .cancelled)
+            #expect(await s.store.records.count == 1)
             #expect(s.pillSteps.last == "resting")
         }
     }

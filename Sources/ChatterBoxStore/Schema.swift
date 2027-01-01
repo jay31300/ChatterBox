@@ -28,6 +28,12 @@ enum Schema {
             """,
             "CREATE TABLE cloud_spend (id INTEGER PRIMARY KEY, recorded_at REAL NOT NULL, provider TEXT NOT NULL, micro_aud INTEGER NOT NULL)",
         ],
+        [
+            // Lets history lists leave out empty rows in SQL, before their limit applies.
+            "ALTER TABLE dictations ADD COLUMN has_audio INTEGER NOT NULL DEFAULT 0",
+            // Spend moved to its own file, which deleting history leaves alone.
+            "DROP TABLE cloud_spend",
+        ],
     ]
 
     static func version(of db: Database) throws -> Int {

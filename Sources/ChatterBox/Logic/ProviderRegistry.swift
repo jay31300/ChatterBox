@@ -26,7 +26,7 @@ struct ProviderRegistry {
             retired.append(provider)
             localSpeech[id] = nil
         }
-        if let id = plan.localSpeech, localSpeech[id] == nil { localSpeech[id] = builders.localSpeech(id) }
+        if let id = plan.localSpeech, localSpeech[id] == nil { localSpeech[id] = builders.localSpeech(id).map { SharedSpeech($0) } }
 
         if plan.usesCloudSpeech {
             if cloudSpeech == nil { cloudSpeech = builders.cloudSpeech() }
@@ -40,7 +40,7 @@ struct ProviderRegistry {
             retired.append(provider)
             cleanup[choice] = nil
         }
-        for choice in wanted where cleanup[choice] == nil { cleanup[choice] = builders.cleanup(choice) }
+        for choice in wanted where cleanup[choice] == nil { cleanup[choice] = make(choice) }
 
         choices = ProviderChoices(
             localSpeech: plan.localSpeech.flatMap { localSpeech[$0] }, cloudSpeech: cloudSpeech,
@@ -49,7 +49,21 @@ struct ProviderRegistry {
         return retired
     }
 
-    var localProviders: [any ModelProvider] {
-        Array(localSpeech.values) + cleanup.values.filter { !$0.location.leavesMac }
+    private func make(_ choice: CleanupChoice) -> (any CleanupProvider)? {
+        guard let made = builders.cleanup(choice) else { return nil }
+        return made.location == .inApp ? SharedCleanup(made) : made
+    }
+
+    /// Local tidying models to load before they are needed. The back-up for a cloud model is included
+    /// when this Mac has room, because a fast takeover is the point of it.
+    func cleanupToPreload(memory: UInt64) -> [any CleanupProvider] {
+        let hasRoom = memory > 12 << 30
+        let waiting = [choices.cleanup].compactMap { $0 } + (hasRoom ? choices.cleanupAlternates : [])
+        return waiting.filter { !$0.location.leavesMac }
+    }
+
+    /// Models held in this app's own memory.
+    var inMemory: [any SharedModel] {
+        localSpeech.values.compactMap { $0 as? any SharedModel } + cleanup.values.compactMap { $0 as? any SharedModel }
     }
 }

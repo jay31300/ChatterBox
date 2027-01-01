@@ -150,7 +150,8 @@ import Testing
             await s.dictate(hold: 100)
             #expect(await s.audio.stops == 1)
             #expect(await s.inserter.calls == 0)
-            #expect(s.pillSteps.last == "resting")
+            guard case .error(let message) = s.pills.values.last else { Issue.record("no explanation"); return }
+            #expect(message.contains("still starting"))
         }
     }
 
@@ -222,7 +223,7 @@ import Testing
 
     // MARK: Store
 
-    @Test(arguments: FakeDictationStore.Call.allCases)
+    @Test(arguments: FakeDictationStore.Call.allCases.filter { $0 != .discard })
     func storeFailureNeverLosesTheText(call: FakeDictationStore.Call) async throws {
         try await Simulation.run { sim in
             let s = await SessionScenario(sim, providers: ProviderChoices(localSpeech: sim.speech()))

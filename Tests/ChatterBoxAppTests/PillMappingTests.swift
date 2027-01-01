@@ -7,6 +7,14 @@ import Testing
 @Suite struct PillMappingTests {
     private let normal = PillMapping.Context()
 
+    @Test func closingACardNeverHidesALiveMicrophone() {
+        let silent = PillState.noSound(device: "Desk")
+        #expect(PillMapping.afterClosing(silent, context: .init()) == nil)
+        #expect(PillMapping.afterClosing(.error(message: "x"), context: .init()) == .resting)
+        #expect(PillMapping.intent(for: .stop, in: silent) == .stop)
+        #expect(PillMapping.intent(for: .cancel, in: silent) == .cancel)
+    }
+
     @Test func statesBecomeDisplays() {
         func display(_ state: PillState) -> PillDisplay { PillMapping.display(for: state, context: normal) }
         #expect(display(.resting) == .resting)
@@ -29,7 +37,7 @@ import Testing
 
     @Test func secureInputPutsCancelOnScreen() {
         let secure = PillMapping.Context(secureInputIsOn: true)
-        #expect(PillMapping.display(for: .listening(level: 0), context: secure) == .handsFree(nearlyOutOfTime: false))
+        #expect(PillMapping.display(for: .listening(level: 0), context: secure) == .listeningWithCancel)
     }
 
     @Test func buttonsDoWhatTheySay() {

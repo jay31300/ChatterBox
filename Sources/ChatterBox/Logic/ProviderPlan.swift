@@ -22,7 +22,8 @@ struct ProviderPlan: Equatable, Sendable {
         var installedSpeech: [String] = []
         var installedCleanup: [String] = []
         var savedKeys: Set<KeyService> = []
-        var spend = SpendStatus.Level.ok
+        /// Nil while this month's spending is not known, which counts as over the limit.
+        var spend: SpendStatus.Level?
     }
 
     var localSpeech: String?
@@ -37,7 +38,7 @@ struct ProviderPlan: Equatable, Sendable {
     init(_ inputs: Inputs) {
         let settings = inputs.settings
         // Over the monthly limit the cloud is treated exactly as if it were switched off.
-        let affordable = inputs.spend != .stop
+        let affordable = inputs.spend == .ok || inputs.spend == .warn
 
         localSpeech = inputs.installedSpeech.first
         usesCloudSpeech = settings.allowsCloudSpeech && affordable && inputs.savedKeys.contains(.deepgram)

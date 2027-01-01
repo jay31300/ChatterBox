@@ -97,6 +97,7 @@ import Testing
         try fixture.secrets.write(key, for: .databaseKey)
         let cipher = try testCipher(key)
         let id = UUID()
+        let crashed = UUID()
         do {
             let db = try Database(path: fixture.directory.appendingPathComponent("history.sqlite").path)
             for sql in Schema.migrations[0] { try db.run(sql) }
@@ -107,9 +108,14 @@ import Testing
                                          context: Data("dictations.raw_text:\(id.uuidString)".utf8))
             try db.run("INSERT INTO dictations (id, started_at, raw_text) VALUES (?, 1, ?)",
                        [.text(id.uuidString), .blob(sealed)])
+            try db.run("INSERT INTO dictations (id, started_at) VALUES (?, 2)", [.text(crashed.uuidString)])
+            try FileManager.default.createDirectory(at: fixture.audioFile(crashed).deletingLastPathComponent(),
+                                                    withIntermediateDirectories: true)
+            try AudioWriter(url: fixture.audioFile(crashed), id: crashed, cipher: cipher).append(tone(100).samples)
         }
         let store = try fixture.open()
         #expect(try await store.record(id: id)?.rawText == "old words")
+        #expect(try await store.unfinished().map(\.id) == [crashed])
         try await store.saveTimings(id: id, .init())
         try await store.recordSpend(aud: 1, provider: "cerebras")
         let db = try Database(path: fixture.directory.appendingPathComponent("history.sqlite").path)
@@ -375,5 +381,122 @@ import Testing
         #expect(try await store.monthlySpend().level == .stop)
         fixture.clock.advance(days: 32)
         #expect(try await store.monthlySpend().totalAUD == 0)
+    }
+
+    @Test func discardRemovesEveryTraceForGood() async throws {
+        let fixture = Fixture()
+        let store = try fixture.open()
+        let date = fixture.clock.now
+        let id = try await store.add("stray", at: date, outcome: nil)
+        try await store.saveTimings(id: id, .init())
+
+        func expectGone() async throws {
+            #expect(try await store.record(id: id) == nil)
+            #expect(try await store.performanceLog().isEmpty)
+            #expect(!FileManager.default.fileExists(atPath: fixture.audioFile(id).path))
+        }
+        try await store.discard(id: id)
+        try await expectGone()
+
+        try await store.begin(id: id, startedAt: date, target: nil)
+        try await store.appendAudio(id: id, tone(100))
+        try await store.saveRaw(id: id, text: "late", speechProvider: "p")
+        try await store.saveFinal(id: id, text: "late", source: .rules, cleanupProvider: nil)
+        try await store.saveOutcome(id: id, .inserted)
+        try await store.saveTimings(id: id, .init())
+        try await expectGone()
+
+        try await store.discard(id: id)
+        let unknown = UUID()
+        try await store.discard(id: unknown)
+        try await store.begin(id: unknown, startedAt: date, target: nil)
+        #expect(try await store.record(id: unknown) == nil)
+    }
+
+    @Test func emptyRowsDoNotCrowdOutHistory() async throws {
+        let fixture = Fixture()
+        let store = try fixture.open()
+        let start = fixture.clock.now
+        let real = try await store.add("real", at: start)
+        // Newer than the real one: cancelled with audio only, cancelled and empty, and discarded.
+        let cancelled = UUID()
+        try await store.begin(id: cancelled, startedAt: start + 1, target: nil)
+        try await store.appendAudio(id: cancelled, tone(100))
+        try await store.saveOutcome(id: cancelled, .cancelled)
+        for (offset, outcome) in [DictationOutcome.cancelled, .noSpeech].enumerated() {
+            let empty = UUID()
+            try await store.begin(id: empty, startedAt: start + 2 + Double(offset), target: nil)
+            try await store.saveOutcome(id: empty, outcome)
+        }
+        try await store.add("stray", at: start + 5, outcome: .discarded)
+
+        #expect(try await store.recent(limit: 1).map(\.id) == [real])
+        #expect(try await store.recent(limit: 2, includingCancelled: true).map(\.id) == [cancelled, real])
+        #expect(try await store.lastResult()?.id == real)
+        #expect(try await store.search("real", scanning: 1).map(\.id) == [real])
+        #expect(try await store.record(id: cancelled) != nil)
+    }
+
+    @Test func damagedRowsAreSkippedAndCounted() async throws {
+        let fixture = Fixture()
+        let store = try fixture.open()
+        let start = fixture.clock.now
+        let good = try await store.add("good words", at: start, outcome: nil)
+        let bad = try await store.add("bad words", at: start + 1, outcome: nil)
+        let odd = try await store.add("odd words", at: start + 2)
+        try await store.addTerm("Kept")
+        let broken = try await store.addTerm("Broken")
+        let db = try Database(path: fixture.directory.appendingPathComponent("history.sqlite").path)
+        try db.run("UPDATE dictations SET raw_text = x'00112233' WHERE id = ?", [.text(bad.uuidString)])
+        try db.run("UPDATE dictations SET raw_text = 'not sealed' WHERE id = ?", [.text(odd.uuidString)])
+        try db.run("UPDATE dictionary SET body = x'00' WHERE id = ?", [.text(broken.uuidString)])
+
+        #expect(try await store.recent(limit: 1).map(\.id) == [good])
+        #expect(try await store.search("words").map(\.id) == [good])
+        #expect(try await store.lastResult()?.id == good)
+        #expect(try await store.unfinished().map(\.id) == [good])
+        #expect(await store.skippedRowCount == 2) // each row once, however often it is met
+        #expect(try await store.dictionaryTerms().map(\.term) == ["Kept"])
+        #expect(await store.skippedRowCount == 3)
+        try await store.delete(id: bad)
+        #expect(await store.skippedRowCount == 2)
+
+        try fixture.secrets.write(Data(repeating: 9, count: 32), for: .databaseKey)
+        #expect(throws: StoreError.wrongKey) { try fixture.open() }
+    }
+
+    @Test func spendSurvivesDeletingEverything() async throws {
+        let fixture = Fixture()
+        let first = try fixture.open()
+        try await first.recordSpend(aud: 12, provider: "cerebras")
+        try await first.deleteEverything()
+        let second = try fixture.open()
+        #expect(try await second.monthlySpend().totalAUD == 12)
+        try HistoryStore.erase(directory: fixture.directory, secrets: fixture.secrets)
+        #expect(try await fixture.open().monthlySpend().totalAUD == 12)
+    }
+
+    @Test func unreadableSpendIsNotZero() async throws {
+        let fixture = Fixture()
+        let store = try fixture.open()
+        let ledger = fixture.directory.appendingPathComponent(SpendLedger.fileName)
+        try Data(repeating: 0x5A, count: 4096).write(to: ledger)
+        await #expect(throws: StoreError.self) { try await store.monthlySpend() }
+        await #expect(throws: StoreError.self) { try await store.recordSpend(aud: 1, provider: "p") }
+        // Even once readable again, a charge is missing from this run's total.
+        try FileManager.default.removeItem(at: ledger)
+        await #expect(throws: StoreError.self) { try await store.monthlySpend() }
+        #expect(try await fixture.open().monthlySpend().totalAUD == 0)
+    }
+
+    @Test func marksTermsUsedIgnoringCase() async throws {
+        let fixture = Fixture()
+        let store = try fixture.open()
+        try await store.addTerm("Parakeet")
+        try await store.addTerm("Wollongong")
+        try await store.addTerm("Unused")
+        try await store.markTermsUsed(["parakeet", "WOLLONGONG", "missing"])
+        let used = try await store.dictionaryTerms().filter { $0.lastUsedAt != nil }.map(\.term)
+        #expect(Set(used) == ["Parakeet", "Wollongong"])
     }
 }

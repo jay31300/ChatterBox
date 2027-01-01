@@ -33,8 +33,8 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         case .listening: "waveform.circle.fill"
         case .working: "ellipsis.circle"
         case .paused: "pause.circle"
-        case .starting, .ready: "waveform"
-        case .needs, .limitedControl, .notHearingKeys, .historyUnavailable: "exclamationmark.circle"
+        case .starting, .ready, .preparingSpeech: "waveform"
+        case .needs, .limitedControl, .notHearingKeys, .historyUnavailable, .speechFailed: "exclamationmark.circle"
         }
         let words = "ChatterBox: \(model.statusSentence)"
         item.button?.image = NSImage(systemSymbolName: symbol, accessibilityDescription: words)
@@ -77,8 +77,11 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         menu.addItem(line(StatusText.speech(model.plan)))
         menu.addItem(line(StatusText.cleanup(model.plan, level: model.settings.cleanupLevel)))
         menu.addItem(line(StatusText.privacy(model.settings, plan: model.plan)))
-        if model.speechProblem { menu.addItem(line("The speech model could not be loaded. Check it in Settings")) }
-        if let spend = model.spend, let words = StatusText.spending(spend) { menu.addItem(line(words)) }
+        if model.speechLoading.readiness == .failed {
+            menu.addItem(line("The speech model could not be loaded"))
+            menu.addItem(ActionItem("Try Loading It Again") { [model] in model.loadLocalModels() })
+        }
+        if let words = StatusText.spending(model.spend, settings: model.settings) { menu.addItem(line(words)) }
         menu.addItem(.separator())
     }
 

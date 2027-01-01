@@ -14,7 +14,12 @@ public enum PillDisplay: Sendable, Equatable {
     case originalUsed
     case notInserted(text: String)
     case noSound(microphone: String)
-    /// One plain sentence and at most one button.
+    /// Recording as usual, with a Cancel button because Esc cannot be seen while Secure Input is on.
+    case listeningWithCancel
+    /// A password field has the focus, so nothing can be dictated into it.
+    case passwordField
+    /// One plain sentence and at most one button. For use only when nothing is being recorded, as it
+    /// can be closed.
     case message(String, action: String?)
 }
 
@@ -37,9 +42,10 @@ enum PillLayout {
     /// Fixed for each kind of display, so the window hardly ever has to move. Moving it is slow.
     static func size(for display: PillDisplay) -> CGSize {
         switch display {
-        case .hidden, .resting, .starting, .listening, .handsFree, .working, .originalUsed:
+        case .hidden, .resting, .starting, .listening, .listeningWithCancel, .handsFree, .working,
+             .originalUsed:
             CGSize(width: 148, height: 38)
-        case .noSound, .message:
+        case .noSound, .passwordField, .message:
             CGSize(width: 380, height: 46)
         case .notInserted:
             CGSize(width: 380, height: 132)
@@ -49,7 +55,7 @@ enum PillLayout {
     /// Clicks must fall through to the app behind unless there is something to click.
     static func takesClicks(_ display: PillDisplay) -> Bool {
         switch display {
-        case .handsFree, .notInserted, .noSound, .message: true
+        case .listeningWithCancel, .handsFree, .notInserted, .noSound, .passwordField, .message: true
         case .hidden, .resting, .starting, .listening, .working, .originalUsed: false
         }
     }
@@ -109,11 +115,13 @@ enum PillLayout {
         switch display {
         case .hidden, .resting, .starting, .working: nil
         case .listening: "Listening"
+        case .listeningWithCancel: "Listening. Cancel is in the ChatterBox menu"
+        case .passwordField: "This is a password field, so ChatterBox can’t dictate here"
         case .handsFree(let nearlyOutOfTime):
             nearlyOutOfTime ? "Recording stops in one minute" : "Hands-free recording. Press the key again to stop"
         case .originalUsed: "Inserted with the original wording"
         case .notInserted: "Not inserted. The text is on the clipboard"
-        case .noSound(let microphone): "I can’t hear you. The microphone is \(microphone)"
+        case .noSound(let microphone): "I can’t hear you. Still recording with \(microphone)"
         case .message(let text, let action): action.map { "\(text). \($0) is available" } ?? text
         }
     }

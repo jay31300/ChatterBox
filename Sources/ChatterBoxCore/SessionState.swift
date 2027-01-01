@@ -22,6 +22,8 @@ final class SessionState {
     var handsFree = false
     var endingSoon = false
     var noSoundShown = false
+    /// The user closed the card, so it stays closed until something is heard.
+    var noSoundDismissed = false
     var lastSoundAt: ContinuousClock.Instant
 
     // Target
@@ -43,7 +45,10 @@ final class SessionState {
     var cloudLane: SessionSpeechLane?
     /// How much of `audio` the cloud recogniser has been given.
     var cloudFed = 0
-    var speechDeadline: ContinuousClock.Instant?
+    /// Set once the recognisers have been told that no more audio will come.
+    var speechAllowance: Duration?
+    /// When the local model finished loading, if its text was used.
+    var modelReadyAt: ContinuousClock.Instant?
     var reports = AsyncStream<SessionSpeechLane.Report>.makeStream()
     var raw: String?
 
@@ -66,6 +71,9 @@ final class SessionState {
         lastSoundAt = startedAt
         releasedAt = startedAt
     }
+
+    /// Time limits run from release, or from when the speech model finished loading if later.
+    var limitsStart: ContinuousClock.Instant { max(releasedAt, modelReadyAt ?? releasedAt) }
 
     var isCapturing: Bool { phase == .recording || phase == .tail }
 

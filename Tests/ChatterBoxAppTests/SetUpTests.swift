@@ -11,7 +11,7 @@ import Testing
     private func finished() -> OnboardingFacts {
         OnboardingFacts(
             microphone: .granted, systemControl: .full, inputMonitoring: .notAsked, isHearingKeys: true, hotkey: .fn,
-            globeKey: .action(.doNothing), hasSpeechModel: true, hasPractised: true, hasTypedInRealApp: true)
+            globeKey: .action(.doNothing), speech: .ready, hasSettledCleanup: true, hasPractised: true, hasTypedInRealApp: true)
     }
 
     @Test func stepsComeInOrderAndResume() {
@@ -27,7 +27,11 @@ import Testing
         #expect(current() == .globeKey)
         facts.keepsGlobeKey = true
         #expect(current() == .speechModel)
-        facts.hasSpeechModel = true
+        facts.speech = .preparing
+        #expect(current() == .speechModel)
+        facts.speech = .ready
+        #expect(current() == .cleanupModel)
+        facts.hasSettledCleanup = true
         #expect(current() == .practice)
         facts.hasPractised = true
         #expect(current() == .realApp)
@@ -56,13 +60,25 @@ import Testing
         #expect(!OnboardingFlow(facts: facts).mayNeedRelaunch)
         facts.isHearingKeys = false
         #expect(OnboardingFlow(facts: facts).mayNeedRelaunch)
+        #expect(OnboardingFlow(facts: facts).offersRelaunch(at: nil))
+        // An old permission that macOS refuses for a new build looks like no permission at all.
+        facts.systemControl = .none
+        #expect(OnboardingFlow(facts: facts).offersRelaunch(at: .systemControl))
+    }
+
+    @Test func aLaterLaunchDoesNotReopenSetUpWhileLoading() {
+        var facts = finished()
+        facts.speech = .preparing
+        #expect(OnboardingFlow(facts: facts).isComplete)
+        facts.speech = .failed
+        #expect(OnboardingFlow(facts: facts).current == .speechModel)
     }
 }
 
 @Suite struct StatusTextTests {
     private func condition(_ change: (inout OnboardingFacts) -> Void = { _ in }, pill: PillState = .resting,
                            isPaused: Bool = false) -> StatusText.Condition {
-        var facts = OnboardingFacts(microphone: .granted, systemControl: .full, isHearingKeys: true, hasSpeechModel: true)
+        var facts = OnboardingFacts(microphone: .granted, systemControl: .full, isHearingKeys: true, speech: .ready)
         change(&facts)
         return StatusText.condition(
             pill: pill, isPaused: isPaused, hasStarted: true, historyIsOpen: true, flow: OnboardingFlow(facts: facts))
@@ -73,6 +89,9 @@ import Testing
         #expect(condition(isPaused: true) == .paused)
         #expect(condition({ $0.microphone = .denied }) == .needs(.microphone))
         #expect(condition({ $0.systemControl = .chosenAppsOnly }) == .limitedControl)
+        #expect(condition({ $0.speech = .missing }) == .needs(.speechModel))
+        #expect(condition({ $0.speech = .preparing }) == .preparingSpeech)
+        #expect(condition({ $0.speech = .failed }) == .speechFailed)
         #expect(condition({ $0.isHearingKeys = false }) == .notHearingKeys)
         #expect(condition(pill: .listening(level: 0)) == .listening)
     }
@@ -81,10 +100,27 @@ import Testing
         var inputs = ProviderPlan.Inputs()
         inputs.installedSpeech = ["parakeet-ultra"]
         inputs.savedKeys = [.deepgram]
+        inputs.spend = .ok
         inputs.settings.cloudSpeechEnabled = true
         #expect(StatusText.privacy(inputs.settings, plan: ProviderPlan(inputs)) == "Nothing leaves this Mac")
         inputs.settings.nothingLeavesThisMac = false
         #expect(StatusText.privacy(inputs.settings, plan: ProviderPlan(inputs)) == "Your voice is sent to Deepgram")
+    }
+}
+
+@Suite struct SpendingAndDamageTextTests {
+    @Test func unknownSpendingIsSaidOnlyWhenTheCloudIsWanted() {
+        var settings = AppSettings()
+        #expect(StatusText.spending(nil, settings: settings) == nil)
+        settings.nothingLeavesThisMac = false
+        settings.cloudSpeechEnabled = true
+        #expect(StatusText.spending(nil, settings: settings) != nil)
+    }
+
+    @Test func damageIsMentionedOnlyWhenThereIsSome() {
+        #expect(StatusText.skipped(0) == nil)
+        #expect(StatusText.skipped(1)?.hasPrefix("One") == true)
+        #expect(StatusText.skipped(3)?.hasPrefix("3") == true)
     }
 }
 
@@ -131,7 +167,7 @@ import Testing
         try await Simulation.run { simulation in
             let reprocessor = Reprocessor(
                 speech: FakeSpeechProvider(simulation, id: "local", reply: .text(heard)),
-                cleanup: cleanup.map { FakeCleanupProvider(simulation, id: "tidy", replies: [$0]) },
+                cleanup: { cleanup.map { FakeCleanupProvider(simulation, id: "tidy", replies: [$0]) } },
                 pipeline: FakeTextPipeline())
             return try await reprocessor.run(AudioChunk([Float](repeating: 0.1, count: 40_000)), context: TextContext())
         }
@@ -156,7 +192,39 @@ import Testing
     }
 }
 
+@Suite struct SpeechLoadingTests {
+    @Test func onlyTheNewestLoadDecides() {
+        var loading = SpeechLoading()
+        #expect(loading.readiness == .missing)
+        let first = loading.begin()
+        #expect(loading.readiness == .preparing)
+        let second = loading.begin()
+        loading.end(first, error: ProviderError.notReady("old"))
+        #expect(loading.readiness == .preparing)
+        loading.end(second, error: nil)
+        #expect(loading.readiness == .ready)
+    }
+
+    @Test func aStoppedLoadIsNotAFailure() {
+        var loading = SpeechLoading()
+        loading.end(loading.begin(), error: ProviderError.cancelled)
+        #expect(loading.readiness == .preparing)
+        loading.end(loading.begin(), error: ProviderError.notReady("damaged"))
+        #expect(loading.readiness == .failed)
+        _ = loading.begin()
+        #expect(loading.readiness == .preparing)
+        loading.forget()
+        #expect(loading.readiness == .missing)
+    }
+}
+
 @Suite struct SmallPartsTests {
+    @Test func thePracticeSentenceSuitsTheRules() {
+        let text = StandardTextPipeline().applyRules(PracticeSentence.words(hasModel: false), context: TextContext())
+        #expect(!text.contains("two") && !text.contains("actually") && !text.lowercased().contains("um"))
+        #expect(text.contains("three") || text.contains("3"))
+    }
+
     @Test func recordingsCanBeKeptOrNot() {
         var settings = AppSettings()
         #expect(settings.audioDays == 14)

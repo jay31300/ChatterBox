@@ -68,6 +68,11 @@ final class LiveStore: DictationStore {
         wasWritten = true
     }
 
+    func discard(id: UUID) async throws {
+        _ = state.withLock { $0.targets.removeValue(forKey: id) }
+        try await current().discard(id: id)
+    }
+
     func saveTimings(id: UUID, _ timings: DictationTimings) async throws {
         try await current().saveTimings(id: id, timings)
     }
@@ -90,6 +95,9 @@ final class LivePipeline: TextPipeline {
     }
     func accept(candidate: String, for source: String, context: TextContext) -> GuardVerdict {
         current.accept(candidate: candidate, for: source, context: context)
+    }
+    func relevantTerms(for transcript: String, context: TextContext) -> [String] {
+        current.relevantTerms(for: transcript, context: context)
     }
     func polish(_ accepted: String, from source: String, context: TextContext) -> String {
         current.polish(accepted, from: source, context: context)

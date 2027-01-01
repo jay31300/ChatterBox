@@ -4,19 +4,29 @@ import Synchronization
 /// start loses no words.
 final class SessionSpeechLane: Sendable {
     struct Report: Sendable {
+        enum Progress: Sendable {
+            /// The model is loaded and listening.
+            case ready
+            /// Nil when the recogniser failed.
+            case ended(String?)
+        }
         let isCloud: Bool
         let providerID: String
-        /// Nil when the recogniser failed.
-        let text: String?
+        let at: ContinuousClock.Instant
+        let progress: Progress
     }
 
     private struct State {
         var session: (any SpeechSession)?
-        var deadline: ContinuousClock.Instant
+        var readyAt: ContinuousClock.Instant?
+        var releasedAt: ContinuousClock.Instant
+        var allowance = Duration.zero
         var cancelled = false
     }
 
     let isCloud: Bool
+    let providerID: String
+    private let reports: AsyncStream<Report>.Continuation
     private let runtime: SessionRuntime
     private let audio: AsyncStream<AudioChunk>.Continuation
     private let state: Mutex<State>
@@ -25,24 +35,36 @@ final class SessionSpeechLane: Sendable {
     init(provider: any SpeechProvider, vocabulary: [String], runtime: SessionRuntime,
          reports: AsyncStream<Report>.Continuation) {
         isCloud = provider.location.leavesMac
+        providerID = provider.id
+        self.reports = reports
         self.runtime = runtime
         let (chunks, continuation) = AsyncStream<AudioChunk>.makeStream()
         audio = continuation
-        state = Mutex(State(deadline: runtime.now))
+        state = Mutex(State(releasedAt: runtime.now))
         task = Mutex(nil)
-        let running = runtime.spawn { [weak self] in
-            let text = await self?.transcribe(chunks, provider: provider, vocabulary: vocabulary)
-            reports.yield(Report(isCloud: provider.location.leavesMac, providerID: provider.id, text: text ?? nil))
+        let running = runtime.spawn { [self] in
+            report(.ended(await transcribe(chunks, provider: provider, vocabulary: vocabulary)))
         }
         task.withLock { $0 = running }
     }
 
     func append(_ chunk: AudioChunk) { audio.yield(chunk) }
 
-    /// No more audio. The recogniser may take until `deadline`.
-    func finish(by deadline: ContinuousClock.Instant) {
-        state.withLock { $0.deadline = deadline }
+    /// Nil while the model is still loading.
+    var readyAt: ContinuousClock.Instant? { state.withLock { $0.readyAt } }
+
+    /// No more audio. The recogniser may take `allowance` from release, or from when it finished
+    /// loading if that is later: the first load after installing can take minutes.
+    func finish(releasedAt: ContinuousClock.Instant, allowance: Duration) {
+        state.withLock {
+            $0.releasedAt = releasedAt
+            $0.allowance = allowance
+        }
         audio.finish()
+    }
+
+    private func report(_ progress: Report.Progress) {
+        reports.yield(Report(isCloud: isCloud, providerID: providerID, at: runtime.now, progress: progress))
     }
 
     func cancel() {
@@ -67,9 +89,12 @@ final class SessionSpeechLane: Sendable {
                 await session.cancel()
                 return nil
             }
+            report(.ready)
             for await chunk in chunks { try await session.append(chunk) }
             try Task.checkCancellation()
-            let text = try await session.finish(by: state.withLock { $0.deadline })
+            let text = try await session.finish(by: state.withLock {
+                max($0.releasedAt, $0.readyAt ?? $0.releasedAt) + $0.allowance
+            })
             state.withLock { $0.session = nil }
             return text
         } catch {
@@ -83,6 +108,7 @@ final class SessionSpeechLane: Sendable {
         state.withLock { state in
             guard !state.cancelled else { return false }
             state.session = session
+            state.readyAt = runtime.now
             return true
         }
     }

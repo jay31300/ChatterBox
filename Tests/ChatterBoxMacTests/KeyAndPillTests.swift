@@ -144,7 +144,8 @@ import Testing
     private let visible = CGRect(x: 100, y: 50, width: 1000, height: 700)
     private let everyDisplay: [PillDisplay] = [
         .hidden, .resting, .starting, .listening, .handsFree(nearlyOutOfTime: false), .working, .originalUsed,
-        .notInserted(text: "text"), .noSound(microphone: "Microphone"), .message("Sentence", action: "Undo"),
+        .listeningWithCancel, .passwordField, .notInserted(text: "text"), .noSound(microphone: "Microphone"),
+        .message("Sentence", action: "Undo"),
     ]
 
     @Test func staysOnScreenForEveryStateAndDock() {
@@ -186,6 +187,12 @@ import Testing
         #expect(!PillLayout.takesClicks(.listening))
         #expect(PillLayout.takesClicks(.handsFree(nearlyOutOfTime: true)))
         #expect(PillLayout.takesClicks(.notInserted(text: "text")))
+    }
+
+    @Test func onlyHandsFreeIsCalledHandsFree() {
+        for display in [PillDisplay.listening, .listeningWithCancel, .passwordField, .noSound(microphone: "Desk")] {
+            #expect(PillLayout.announcement(for: display)?.contains("Hands-free") == false)
+        }
     }
 
     @Test func neverReadsDictatedTextAloud() {

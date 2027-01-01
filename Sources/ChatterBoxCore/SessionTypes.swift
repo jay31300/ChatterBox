@@ -14,6 +14,8 @@ public enum PillState: Sendable, Equatable {
     case originalUsed
     /// A card that stays until it is dismissed or the next dictation starts.
     case notInserted(text: String)
+    /// Nothing heard for 6 s. The microphone is still on, so Stop and Cancel must stay on offer.
+    /// Goes away by itself when sound arrives, and `dismissCard` returns to the recording state.
     case noSound(device: String)
     case error(message: String)
 }
@@ -26,19 +28,25 @@ public enum DictationEvent: Sendable, Equatable {
     case swapAvailable(Bool)
     /// History could not be written. The dictation itself carries on.
     case storeFailed
+    /// Dictionary terms found in the finished text, to be marked as used. Never log these.
+    case termsUsed([String])
 }
 
 public enum DictationCommand: Sendable, Equatable {
     case start(at: ContinuousClock.Instant)
     case lockHandsFree
     case stop(releasedAt: ContinuousClock.Instant)
+    /// Without Undo, this was a key combination and not a dictation: only a recording is stopped,
+    /// and nothing is kept.
     case cancel(offerUndo: Bool)
+    /// A stray tap. Nothing is kept.
     case discard
     case warnLongSession
     case undoCancel
     /// Swaps the last insertion between the cleaned and the original words.
     case swapOriginal
     case pasteLast
+    /// Closes a card. It never stops or hides a recording.
     case dismissCard
 
     /// Nil for the effects the app handles itself: timers and the key check.
@@ -60,7 +68,8 @@ public struct DictationSettings: Sendable, Equatable {
     public var cloudSpeechEnabled: Bool
     public var cloudCleanupEnabled: Bool
     public var cleanupLevel: CleanupLevel
-    /// Most relevant first: only the first 100 go to a model.
+    /// The whole dictionary, most useful first. Recognisers get the first 100, since nothing has been
+    /// said yet. The clean-up model gets the terms that suit the transcript.
     public var vocabulary: [String]
 
     public init(nothingLeavesThisMac: Bool = true, cloudSpeechEnabled: Bool = false,
@@ -92,6 +101,12 @@ public struct SessionTiming: Sendable, Equatable {
     public var cleanupLimit: Duration = .milliseconds(1_400)
     /// Assumed for a clean-up provider with no recent timings.
     public var unknownCleanupTime: Duration = .milliseconds(600)
+    /// Longest wait for the local speech model to load. The first load after installing it is slow.
+    public var modelLoadLimit: Duration = .seconds(300)
+    /// Longest wait for the microphone to be handed over from the previous dictation.
+    public var microphoneHandover: Duration = .seconds(10)
+    /// Longest spent picking dictionary terms before settling for the first 100.
+    public var termLimit: Duration = .milliseconds(50)
     /// Longest wait for a history write before carrying on without it.
     public var storeLimit: Duration = .milliseconds(200)
     /// Well past the 8 s after which a tracked paste gives up by itself.
@@ -113,6 +128,7 @@ public struct SessionTiming: Sendable, Equatable {
     }
 
     /// A transcript is never replaced by anything, so waiting for one is generous:
-    /// 10 s plus a tenth of the audio's length.
+    /// 10 s plus a tenth of the audio's length, counted from when the model has loaded. Clean-up
+    /// limits move with it, as text that is already late gains nothing from skipping clean-up.
     public func speechLimit(forAudio length: Duration) -> Duration { .seconds(10) + length / 10 }
 }

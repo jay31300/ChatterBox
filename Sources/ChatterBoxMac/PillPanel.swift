@@ -149,6 +149,9 @@ private final class PillContentView: NSView {
             showBars(in: barsFrame, .still)
         case .listening:
             if reduceMotion { showLine("Listening", in: bounds) } else { showBars(in: barsFrame, .voice) }
+        case .listeningWithCancel:
+            addButton("Cancel recording", symbol: "xmark", .cancel, in: CGRect(x: 8, y: 7, width: 24, height: 24))
+            if reduceMotion { showLine("Listening", in: bounds) } else { showBars(in: barsFrame, .voice) }
         case .handsFree(let nearlyOutOfTime):
             addButton("Cancel recording", symbol: "xmark", .cancel, in: CGRect(x: 8, y: 7, width: 24, height: 24))
             addButton("Stop and insert", symbol: "stop.fill", .stop,
@@ -173,9 +176,18 @@ private final class PillContentView: NSView {
             addButton("Copy", symbol: nil, .copy, in: CGRect(x: size.width - 146, y: 8, width: 62, height: 26))
             addButton("Close", symbol: nil, .dismiss, in: CGRect(x: size.width - 76, y: 8, width: 62, height: 26))
         case .noSound(let microphone):
-            showSentence("I can’t hear you. Using \(microphone).", action: nil, in: bounds)
+            // No Close button: the microphone is on, so the pill must stay until it is off.
+            showSentence(
+                "I can’t hear you. Using \(microphone).",
+                buttons: [(title: "Stop", action: .stop), (title: "Cancel", action: .cancel)], in: bounds)
+        case .passwordField:
+            showSentence(
+                "Password field. ChatterBox can’t dictate here.",
+                buttons: [(title: "Cancel", action: .cancel)], in: bounds)
         case .message(let text, let action):
-            showSentence(text, action: action, in: bounds)
+            var buttons: [(title: String, action: PillAction)] = []
+            if let action { buttons.append((title: action, action: .messageAction)) }
+            showSentence(text, buttons: buttons, canClose: true, in: bounds)
         }
     }
 
@@ -200,13 +212,19 @@ private final class PillContentView: NSView {
         heading.isHidden = false
     }
 
-    private func showSentence(_ text: String, action: String?, in bounds: CGRect) {
+    private func showSentence(
+        _ text: String, buttons: [(title: String, action: PillAction)], canClose: Bool = false, in bounds: CGRect
+    ) {
         var right = bounds.width - 10
-        addButton("Close", symbol: "xmark", .dismiss, in: CGRect(x: right - 24, y: 11, width: 24, height: 24))
-        right -= 30
-        if let action {
-            addButton(action, symbol: nil, .messageAction, in: CGRect(x: right - 92, y: 10, width: 92, height: 26))
-            right -= 98
+        if canClose {
+            addButton("Close", symbol: "xmark", .dismiss, in: CGRect(x: right - 24, y: 11, width: 24, height: 24))
+            right -= 30
+        }
+        for button in buttons.reversed() {
+            let width: CGFloat = buttons.count > 1 ? 64 : 92
+            addButton(button.title, symbol: nil, button.action,
+                      in: CGRect(x: right - width, y: 10, width: width, height: 26))
+            right -= width + 6
         }
         label.stringValue = text
         label.frame = CGRect(x: 14, y: 6, width: right - 18, height: bounds.height - 12)

@@ -16,7 +16,11 @@ public struct StandardTextPipeline: TextPipeline, Sendable {
         if context.level == .none { return merged.apply(to: raw) }
         var text = raw
         text = FillerRemover().clean(text)
+        // Before the dictionary and corrections, which should see "3 pm" rather than "3 p m".
+        text = SpokenForms().written(text)
         text = merged.apply(to: text)
+        // After fillers, so that "2, um, actually 3" is still seen.
+        text = SpokenCorrection().apply(to: text)
         return australian(text, context: context)
     }
 

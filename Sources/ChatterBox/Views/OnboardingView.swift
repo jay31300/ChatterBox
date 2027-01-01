@@ -49,6 +49,7 @@ struct OnboardingView: View {
                 }
                 .buttonStyle(.plain)
                 .padding(.vertical, 5)
+                .disabled(!canOpen(item))
                 .accessibilityValue(model.flow.isDone(item) ? "Done" : "Not done")
                 .accessibilityAddTraits(item == step ? .isSelected : [])
             }
@@ -58,8 +59,14 @@ struct OnboardingView: View {
         .padding(20)
     }
 
+    /// Practising before the model is ready would only look broken.
+    private func canOpen(_ item: OnboardingStep) -> Bool {
+        (item != .practice && item != .realApp) || model.speechReadiness == .ready
+    }
+
     private var finished: some View {
         VStack(alignment: .leading, spacing: 14) {
+            if model.flow.offersRelaunch(at: nil) { NotHearingHelp(flow: model.flow) }
             Text("You are ready").font(.title2).fontWeight(.semibold).accessibilityAddTraits(.isHeader)
             Text(model.settings.hotkeyMode == .hold
                 ? "Hold \(model.hotkey.name), speak, and let go. Your words appear where you are typing."
@@ -80,6 +87,7 @@ extension OnboardingStep {
         case .inputMonitoring: "Hearing the key"
         case .globeKey: "Globe key"
         case .speechModel: "Speech model"
+        case .cleanupModel: "Smarter tidying"
         case .practice: "Practise"
         case .realApp: "Try a real app"
         }

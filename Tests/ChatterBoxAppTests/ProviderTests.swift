@@ -34,7 +34,7 @@ private final class Workshop: Sendable {
 
 private func inputs(
     private isPrivate: Bool = false, speech: Bool = false, cleanup: Bool = false, level: CleanupLevel = .light,
-    local: LocalCleanupChoice = .automatic, installed: [String] = ["tidy"], spend: SpendStatus.Level = .ok,
+    local: LocalCleanupChoice = .automatic, installed: [String] = ["tidy"], spend: SpendStatus.Level? = .ok,
     keys: Set<KeyService> = Set(KeyService.allCases)
 ) -> ProviderPlan.Inputs {
     var settings = AppSettings()
@@ -64,6 +64,13 @@ private func inputs(
         #expect(ProviderPlan(inputs(local: .rulesOnly)).cleanup == nil)
         #expect(ProviderPlan(inputs(local: .installed("gone"))).cleanup == .installed("tidy"))
         #expect(ProviderPlan(inputs(level: .none)).cleanup == nil)
+    }
+
+    @Test func unknownSpendingBlocksTheCloud() {
+        let plan = ProviderPlan(inputs(speech: true, cleanup: true, spend: nil))
+        #expect(!plan.usesCloudSpeech)
+        #expect(plan.cleanup == .installed("tidy"))
+        #expect(plan.alternates.isEmpty)
     }
 
     @Test func cloudNeedsItsSwitchAndAKey() {
@@ -131,12 +138,21 @@ private func inputs(
         #expect(registry.choices.cleanup?.location == .inApp)
     }
 
+    @Test func theBackUpIsLoadedOnlyWhereThereIsRoom() {
+        var registry = ProviderRegistry(builders: Workshop().builders)
+        _ = registry.adopt(ProviderPlan(inputs(cleanup: true)))
+        #expect(registry.cleanupToPreload(memory: 8 << 30).isEmpty)
+        #expect(registry.cleanupToPreload(memory: 16 << 30).map(\.location) == [.inApp])
+        _ = registry.adopt(ProviderPlan(inputs()))
+        #expect(registry.cleanupToPreload(memory: 8 << 30).count == 1)
+    }
+
     @Test func aRemovedModelIsLetGo() {
         let workshop = Workshop()
         var registry = ProviderRegistry(builders: workshop.builders)
         _ = registry.adopt(ProviderPlan(inputs()))
         #expect(registry.adopt(ProviderPlan(inputs(installed: []))).count == 1)
-        #expect(registry.localProviders.count == 1)
+        #expect(registry.inMemory.count == 1)
         #expect(registry.choices.cleanup == nil)
     }
 }
@@ -146,8 +162,11 @@ private func inputs(
         private let entries = Mutex<[Double]>([])
         var total: Double { entries.withLock { $0.reduce(0, +) } }
         var count: Int { entries.withLock { $0.count } }
+        let permit = CloudPermit()
+        init() { _ = permit.update(.init(speech: true, cleanup: true)) }
         func meter() -> CloudMeter {
-            CloudMeter(health: ProviderHealthTracker()) { amount, _ in self.entries.withLock { $0.append(amount) } }
+            CloudMeter(health: ProviderHealthTracker(), spent: { amount, _ in self.entries.withLock { $0.append(amount) } },
+                       permit: permit)
         }
     }
 
@@ -164,6 +183,43 @@ private func inputs(
             #expect(bill.count == 1)
             // 36 seconds is a hundredth of an hour.
             #expect(abs(bill.total - 0.00834) < 0.0001)
+        }
+    }
+
+    /// The switch is turned off between two pieces of sound, and while a tidying request is being made.
+    @Test func switchingTheCloudOffStopsWorkAlreadyUnderWay() async throws {
+        try await Simulation.run { simulation in
+            let bill = Bill()
+            let base = FakeSpeechProvider(simulation, id: "deepgram", location: .cloud, reply: .text("hi"))
+            let session = try await MeteredSpeech(base: base, meter: bill.meter()).start(vocabulary: [])
+            try await session.append(AudioChunk([0]))
+            #expect(bill.permit.update(.init()))
+            await #expect(throws: CloudPermit.refusal) { try await session.append(AudioChunk([0])) }
+            await #expect(throws: CloudPermit.refusal) { _ = try await session.finish(by: simulation.now) }
+            await #expect(throws: CloudPermit.refusal) {
+                _ = try await MeteredSpeech(base: base, meter: bill.meter()).start(vocabulary: [])
+            }
+            #expect(!bill.permit.update(.init()))
+        }
+    }
+
+    @Test func aRetryDoesNotSendTextAfterTheCloudIsSwitchedOff() async throws {
+        try await Simulation.run { simulation in
+            let bill = Bill()
+            let cloud = MeteredCleanup(
+                base: FakeCleanupProvider(simulation, id: "cerebras", location: .cloud, replies: [.text("SENT")]),
+                host: .cerebras, meter: bill.meter())
+            let reprocessor = Reprocessor(
+                speech: FakeSpeechProvider(simulation, id: "local", reply: .text("um hello there")),
+                cleanup: {
+                    // The moment between choosing the model and calling it.
+                    _ = bill.permit.update(.init())
+                    return cloud
+                }, pipeline: FakeTextPipeline())
+            let output = try await reprocessor.run(AudioChunk([0.1]), context: TextContext())
+            #expect(output.text == "hello there")
+            #expect(output.source == .fallback)
+            #expect(bill.count == 0)
         }
     }
 
@@ -193,5 +249,54 @@ private func inputs(
         #expect(messages.first?.role == .system)
         #expect(messages.last?.role == .user)
         #expect(messages.last?.content.contains("hello") == true)
+    }
+}
+
+@Suite struct SharedModelTests {
+    /// Counts unloads and otherwise does as little as possible.
+    private final class Model: SpeechProvider, CleanupProvider {
+        private struct Session: SpeechSession {
+            func append(_ chunk: AudioChunk) async throws {}
+            func partial() async -> String { "" }
+            func finish(by deadline: ContinuousClock.Instant) async throws -> String { "hi" }
+            func cancel() async {}
+        }
+
+        let id = "model"
+        let location = ProviderLocation.inApp
+        let unloads = Mutex(0)
+        var unloadCount: Int { unloads.withLock { $0 } }
+
+        func health() async -> ProviderHealth { .ready }
+        func prepare() async throws {}
+        func unload() async { unloads.withLock { $0 += 1 } }
+        func start(vocabulary: [String]) async throws -> any SpeechSession { Session() }
+        func clean(_ request: CleanupRequest) async throws -> CleanupResult { throw ProviderError.timedOut }
+    }
+
+    @Test func aModelInUseIsUnloadedWhenTheLastUserFinishes() async throws {
+        let model = Model()
+        let shared = SharedSpeech(model)
+        let first = try await shared.start(vocabulary: [])
+        let second = try await shared.start(vocabulary: [])
+        await shared.unload()
+        #expect(model.unloadCount == 0)
+        _ = try await first.finish(by: .now)
+        // Cancelling something already finished must not count twice.
+        await first.cancel()
+        #expect(model.unloadCount == 0)
+        await second.cancel()
+        await shared.unload()
+        // The one that was waiting, and the one just asked for.
+        #expect(model.unloadCount == 2)
+    }
+
+    @Test func failedWorkAlsoLetsGo() async {
+        let model = Model()
+        let shared = SharedCleanup(model)
+        _ = try? await shared.clean(CleanupRequest(transcript: "x", deadline: .now))
+        await shared.unload()
+        #expect(model.unloadCount == 1)
+        #expect(shared.location == .inApp)
     }
 }

@@ -8,5 +8,5 @@ docker image inspect chatterbox-swift >/dev/null 2>&1 || docker build -q -t chat
 FROM swift:6.2
 RUN apt-get update -qq && apt-get install -y -qq libsqlite3-dev >/dev/null
 D
-docker run --rm -v "$PWD:/src" -v "chatterbox-build-$slot:/build" -w /src chatterbox-swift \
+docker run --rm -e CB_EVAL_DIR -v "$PWD:/src" -v "chatterbox-build-$slot:/build" -w /src chatterbox-swift \
   swift test --scratch-path /build "$@"

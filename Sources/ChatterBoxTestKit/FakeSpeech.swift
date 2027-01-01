@@ -17,6 +17,9 @@ public actor FakeSpeechProvider: SpeechProvider {
     private let reply: Reply
     /// The connection drops once this many chunks have been sent.
     private let breaksAfterChunks: Int?
+    /// How long the first `prepare` takes. Cold until then, and callers share the one load.
+    private let loadDelay: Int
+    private var loadedAt: ContinuousClock.Instant?
 
     public private(set) var prepares = 0
     public private(set) var starts = 0
@@ -26,7 +29,7 @@ public actor FakeSpeechProvider: SpeechProvider {
     public private(set) var vocabularies: [[String]] = []
 
     public init(_ simulation: Simulation, id: String, location: ProviderLocation = .inApp, reply: Reply,
-                startDelay: Int = 10, finishDelay: Int = 50, breaksAfterChunks: Int? = nil,
+                startDelay: Int = 10, finishDelay: Int = 50, breaksAfterChunks: Int? = nil, loadDelay: Int = 0,
                 health: ProviderHealth = .ready) {
         self.simulation = simulation
         self.id = id
@@ -35,11 +38,22 @@ public actor FakeSpeechProvider: SpeechProvider {
         self.startDelay = startDelay
         self.finishDelay = finishDelay
         self.breaksAfterChunks = breaksAfterChunks
+        self.loadDelay = loadDelay
         healthValue = health
     }
 
-    public func health() async -> ProviderHealth { healthValue }
-    public func prepare() async throws { prepares += 1 }
+    public func health() async -> ProviderHealth {
+        guard healthValue == .ready, loadDelay > 0 else { return healthValue }
+        return loadedAt.map { simulation.now >= $0 } == true ? .ready : .cold
+    }
+
+    public func prepare() async throws {
+        prepares += 1
+        guard loadDelay > 0 else { return }
+        let ready = loadedAt ?? simulation.now + .milliseconds(loadDelay)
+        loadedAt = ready
+        if simulation.now < ready { try await simulation.sleep(until: ready) }
+    }
     public func unload() async {}
 
     public func start(vocabulary: [String]) async throws -> any SpeechSession {

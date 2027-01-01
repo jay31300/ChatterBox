@@ -23,6 +23,7 @@ struct CloudMeter: Sendable {
     var health: ProviderHealthTracker
     /// Estimated Australian dollars, and the provider's identifier.
     var spent: @Sendable (Double, String) async -> Void
+    var permit: CloudPermit
 }
 
 /// Adds spending and health records to a cloud recogniser. Its identity and location are unchanged,
@@ -41,6 +42,7 @@ struct MeteredSpeech: SpeechProvider {
     func unload() async { await base.unload() }
 
     func start(vocabulary: [String]) async throws -> any SpeechSession {
+        guard meter.permit.allowsSpeech else { throw CloudPermit.refusal }
         guard await !meter.health.isPaused(id) else { throw ProviderError.notReady("paused after repeated failures") }
         do {
             return Session(base: try await base.start(vocabulary: vocabulary), id: id, meter: meter)
@@ -63,6 +65,7 @@ struct MeteredSpeech: SpeechProvider {
         }
 
         func append(_ chunk: AudioChunk) async throws {
+            try await checkPermission()
             samples.withLock { $0 += chunk.samples.count }
             try await base.append(chunk)
         }
@@ -70,6 +73,7 @@ struct MeteredSpeech: SpeechProvider {
         func partial() async -> String { await base.partial() }
 
         func finish(by deadline: ContinuousClock.Instant) async throws -> String {
+            try await checkPermission()
             let started = ContinuousClock.now
             do {
                 let text = try await base.finish(by: deadline)
@@ -86,6 +90,12 @@ struct MeteredSpeech: SpeechProvider {
         func cancel() async {
             await base.cancel()
             await settle()
+        }
+
+        private func checkPermission() async throws {
+            guard !meter.permit.allowsSpeech else { return }
+            await cancel()
+            throw CloudPermit.refusal
         }
 
         /// Sound that was sent is charged for even when its text is not used, but only once.
@@ -118,6 +128,7 @@ struct MeteredCleanup: CleanupProvider {
     func clean(_ request: CleanupRequest) async throws -> CleanupResult {
         let started = ContinuousClock.now
         let prompt = cleanupMessages(for: request).reduce(0) { $0 + $1.content.count }
+        guard meter.permit.allowsCleanup else { throw CloudPermit.refusal }
         do {
             let result = try await base.clean(request)
             await meter.health.recordSuccess(for: id, latency: .now - started)

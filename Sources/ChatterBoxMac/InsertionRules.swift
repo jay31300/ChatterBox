@@ -38,9 +38,18 @@ enum InsertionGuard {
         guard let current else { return .focusChanged }
         if current.isSecureField { return .secureField }
         if current.processID != expected.processID || current.bundleID != expected.bundleID { return .focusChanged }
-        // Only compare fields when both are known. Many apps cannot tell us.
-        if let before = expected.elementID, let now = current.elementID, before != now { return .focusChanged }
+        if FieldIdentity.isKnownToDiffer(expected.elementID, current.elementID) { return .focusChanged }
         return current.hasTextField ? nil : .noTextField
+    }
+
+    /// The last check before text goes in, when the app in front is already known to be right.
+    static func refusal(
+        target: InsertionTarget, focus: FocusReading?, secureInputOn: Bool
+    ) -> InsertionRefusal? {
+        if FieldRules.isSecure(
+            subrole: focus?.subrole, fieldWasRead: focus != nil, secureInputOn: secureInputOn,
+            category: target.category) { return .secureField }
+        return FieldIdentity.isKnownToDiffer(target.elementID, focus?.elementID) ? .focusChanged : nil
     }
 }
 

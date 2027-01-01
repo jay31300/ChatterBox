@@ -84,6 +84,7 @@ struct HistoryDetailView: View {
                 case .noSound: "The recording is no longer here."
                 case .noModel: "There is no speech model to use."
                 case .nothingHeard: "No words were found in this recording."
+                case .stopped: "Stopped, because the cloud was switched off. The recording is unchanged."
                 case .failed, nil: "That did not work. The recording is unchanged."
                 }
             }

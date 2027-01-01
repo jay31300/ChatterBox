@@ -2,7 +2,8 @@ import ChatterBoxCore
 import Foundation
 
 /// Turns saved sound into text again, for recovery after a crash and "Try again" in History.
-/// It only ever uses the providers it is handed, so privacy is decided by whoever chose them.
+/// Cloud providers check for themselves that they are still allowed, and the tidying model is asked
+/// for only when it is needed, because a long recording leaves time for settings to change.
 struct Reprocessor: Sendable {
     struct Output: Sendable, Equatable {
         var raw: String
@@ -15,7 +16,7 @@ struct Reprocessor: Sendable {
     enum Failure: Error, Equatable { case nothingHeard }
 
     var speech: any SpeechProvider
-    var cleanup: (any CleanupProvider)?
+    var cleanup: @Sendable () async -> (any CleanupProvider)?
     var pipeline: any TextPipeline
 
     func run(_ audio: AudioChunk, context: TextContext) async throws -> Output {
@@ -23,12 +24,13 @@ struct Reprocessor: Sendable {
         guard !raw.isEmpty else { throw Failure.nothingHeard }
         let text = pipeline.applyRules(raw, context: context)
         var output = Output(raw: raw, text: text, source: .rules, speechProvider: speech.id)
-        guard let cleanup, context.level != .none, !text.isEmpty,
-              !pipeline.shouldSkipCleanup(text, context: context) else { return output }
+        try Task.checkCancellation()
+        guard context.level != .none, !text.isEmpty, !pipeline.shouldSkipCleanup(text, context: context),
+              let cleanup = await cleanup() else { return output }
 
         // Nobody is waiting at a cursor, so the model gets far longer than in live use.
         let request = CleanupRequest(
-            transcript: text, vocabulary: context.vocabulary, appCategory: context.appCategory, level: context.level,
+            transcript: text, vocabulary: pipeline.relevantTerms(for: text, context: context), appCategory: context.appCategory, level: context.level,
             maxOutputTokens: max(128, text.utf8.count / 2 + 64), deadline: .now + .seconds(30))
         if let result = try? await cleanup.clean(request), result.finishedNaturally, !result.text.isEmpty,
            pipeline.accept(candidate: result.text, for: text, context: context) == .accepted {
@@ -38,6 +40,7 @@ struct Reprocessor: Sendable {
         } else {
             output.source = .fallback
         }
+        try Task.checkCancellation()
         return output
     }
 

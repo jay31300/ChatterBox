@@ -17,10 +17,11 @@ struct OnboardingStepView: View {
             case .inputMonitoring: inputMonitoring
             case .globeKey: GlobeKeyStep(model: model)
             case .speechModel: speechModel
+            case .cleanupModel: cleanupModel
             case .practice: PracticeStep(model: model)
             case .realApp: realApp
             }
-            if step != .microphone, model.flow.mayNeedRelaunch { relaunch }
+            if model.flow.offersRelaunch(at: step) { NotHearingHelp(flow: model.flow) }
         }
     }
 
@@ -31,6 +32,7 @@ struct OnboardingStepView: View {
         case .inputMonitoring: "Let ChatterBox hear its key"
         case .globeKey: "Give ChatterBox the Fn key"
         case .speechModel: "Download the speech model"
+        case .cleanupModel: "Add smarter tidying"
         case .practice: "Say something"
         case .realApp: "Now try it for real"
         }
@@ -94,7 +96,43 @@ struct OnboardingStepView: View {
     @ViewBuilder private var speechModel: some View {
         Text("This is what turns your voice into text. It runs on this Mac, so dictation works without the internet.")
         ForEach(model.services.list.items(for: .speech)) { ModelRow(model: model, item: $0) }
-        Hint("The first use after a download takes a little longer while your Mac prepares the model.")
+        switch model.speechReadiness {
+        case .missing:
+            EmptyView()
+        case .preparing:
+            ProgressView { Text("Preparing it for this Mac") }.controlSize(.small)
+            Hint("This happens once after a download and can take a few minutes. The next step opens when it is done.")
+        case .ready:
+            StateLabel(isDone: true, done: "Ready to listen", waiting: "")
+        case .failed:
+            Text("The speech model could not be loaded. Try again. If that does not help, choose Check Files "
+                + "under Installed, and download it again if they are damaged.")
+            Button("Try Again") { model.loadLocalModels() }.keyboardShortcut(.defaultAction)
+        }
+    }
+
+    @ViewBuilder private var cleanupModel: some View {
+        Text("This is optional. It tidies false starts, repeated words and changes of mind, and adds punctuation. "
+            + "It also runs on this Mac.")
+        ForEach(model.services.list.items(for: .cleanup)) { ModelRow(model: model, item: $0) }
+        if !model.flow.isDone(.cleanupModel) {
+            Button(isDownloadingCleanup ? "Carry On While It Downloads" : "Skip, Use Simple Rules") {
+                model.preferences.skipsCleanupModel = true
+            }
+            Hint("Without it, simple rules still remove “um” and correct a changed number or day. "
+                + "You can add it later in Settings, under Models.")
+        } else {
+            StateLabel(isDone: true, done: StatusText.cleanup(model.plan, level: model.settings.cleanupLevel), waiting: "")
+        }
+    }
+
+    private var isDownloadingCleanup: Bool {
+        model.services.list.items(for: .cleanup).contains {
+            switch model.modelStates[$0.id] {
+            case .downloading?, .verifying?: true
+            default: false
+            }
+        }
     }
 
     @ViewBuilder private var realApp: some View {
@@ -106,11 +144,25 @@ struct OnboardingStepView: View {
     private var pressWords: String {
         model.settings.hotkeyMode == .hold ? "hold \(model.hotkey.name)" : "press \(model.hotkey.name)"
     }
+}
 
-    private var relaunch: some View {
+/// The way out when macOS looks as if it allows ChatterBox but no keys arrive. macOS ties a
+/// permission to one exact build, so a new build can need to be added again.
+struct NotHearingHelp: View {
+    let flow: OnboardingFlow
+
+    var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("macOS has allowed this, but the key is not reaching ChatterBox yet. Starting ChatterBox again usually fixes it.")
-            Button("Relaunch ChatterBox") { SingleInstance.relaunch() }
+            if flow.mayNeedRelaunch {
+                Text("macOS has allowed this, but the key is not reaching ChatterBox yet. "
+                    + "Starting ChatterBox again usually fixes it.")
+            }
+            Text("Already on but not working?").fontWeight(.medium)
+            Text("In System Settings, remove ChatterBox with the minus button, add it again, then relaunch.")
+            HStack {
+                Button("Relaunch ChatterBox") { SingleInstance.relaunch() }
+                Button("Open System Settings") { Permissions.open(.systemControl) }
+            }
         }
         .padding(12)
         .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
@@ -190,6 +242,7 @@ private struct PracticeStep: View {
     @FocusState private var isFocused: Bool
 
     var body: some View {
+        if model.speechReadiness == .preparing { ProgressView("Getting the speech model ready").controlSize(.small) }
         StateLabel(isDone: model.heardKeys.contains(model.hotkey), done: "\(model.hotkey.name) key heard",
                    waiting: "Press the \(model.hotkey.name) key to check that it works")
         if !model.heardKeys.contains(model.hotkey), model.hotkey == .fn {
@@ -202,7 +255,7 @@ private struct PracticeStep: View {
         }
         .pickerStyle(.radioGroup)
         Text("Click in the box, then \(model.settings.hotkeyMode == .hold ? "hold" : "press") \(model.hotkey.name) and say: "
-            + "“Can we meet at two, actually three, on Thursday?”")
+            + "“\(PracticeSentence.words(hasModel: model.plan.cleanup != nil))”")
         TextEditor(text: $text)
             .font(.body)
             .frame(height: 90)

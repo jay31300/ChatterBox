@@ -19,6 +19,12 @@ extension AppModel {
         plan = ProviderPlan(ProviderPlan.Inputs(
             settings: settings, preferences: preferences, installedSpeech: ids(.speech),
             installedCleanup: ids(.cleanup), savedKeys: savedKeys, spend: spend?.level ?? .ok))
+        let usedCloudCleanup = services.cloud.allowsCleanup
+        // Before anything else, because this stops cloud requests already under way.
+        if services.cloud.update(.init(speech: plan.usesCloudSpeech, cleanup: plan.usesCloudCleanup)) {
+            stopCloudRetries(usedCloudCleanup: usedCloudCleanup)
+        }
+        services.inserter.fitting = settings.cleanupLevel == .none ? .spacingOnly : .full
         let retired = registry.adopt(plan)
         let choices = registry.choices
         let told = DictationSettings(settings, plan: plan, vocabulary: terms.map(\.term))
@@ -40,19 +46,26 @@ extension AppModel {
     /// Loads local models ahead of the first dictation. Cloud providers are left alone, so nothing is
     /// sent until somebody speaks.
     func loadLocalModels() {
+        if let speech = registry.choices.localSpeech {
+            // A model that has never loaded is loaded even when memory is short, or set-up could not go on.
+            if pressure == .normal || speechLoading.readiness != .ready { load(speech) }
+        } else if speechLoading.readiness != .missing {
+            speechLoading.forget()
+            refreshFacts()
+        }
         guard pressure == .normal else { return }
-        let choices = registry.choices
+        let waiting = registry.cleanupToPreload(memory: ProcessInfo.processInfo.physicalMemory)
+        Task { for cleanup in waiting { try? await cleanup.prepare() } }
+    }
+
+    private func load(_ speech: any SpeechProvider) {
+        let load = speechLoading.begin()
+        refreshFacts()
         Task {
-            if let speech = choices.localSpeech {
-                do {
-                    try await speech.prepare()
-                    speechProblem = false
-                } catch is CancellationError {
-                } catch {
-                    speechProblem = true
-                }
-            }
-            if let cleanup = choices.cleanup, !cleanup.location.leavesMac { try? await cleanup.prepare() }
+            var problem: (any Error)?
+            do { try await speech.prepare() } catch { problem = error }
+            speechLoading.end(load, error: problem)
+            refreshFacts()
         }
     }
 
@@ -73,21 +86,19 @@ extension AppModel {
         pressure = event.contains(.critical) ? .critical : event.contains(.warning) ? .warning : .normal
         if pressure == .normal {
             if old != .normal { loadLocalModels() }
-        } else if pill.isIdle {
+        } else {
             relieveMemory()
         }
     }
 
-    /// The session loads a model again when it next needs one. Clean-up goes first, because without it
-    /// a dictation is only plainer, while without speech it is slower.
+    /// The session loads a model again when it next needs one. Each model waits for whoever is using it
+    /// to finish. Speech is kept until memory is critical, because without it a dictation is slower,
+    /// while without tidying it is only plainer.
     func relieveMemory() {
         guard pressure != .normal else { return }
-        let choices = registry.choices
-        let giveUpSpeech = pressure == .critical
-        Task {
-            if let cleanup = choices.cleanup, cleanup.location == .inApp { await cleanup.unload() }
-            if giveUpSpeech { await choices.localSpeech?.unload() }
-        }
+        let keepsSpeech = pressure != .critical
+        let models = registry.inMemory.filter { !(keepsSpeech && $0 is any SpeechProvider) }
+        Task { for model in models { await model.unload() } }
     }
 
     // MARK: Downloading
@@ -137,6 +148,8 @@ extension AppModel {
     func cancelDownload(_ id: String) { Task { await services.models.cancel(id) } }
 
     func removeModel(_ id: String) {
+        // Somebody who removes the tidying model has decided about it, so set-up must not ask again.
+        if services.list.items(for: .cleanup).contains(where: { $0.id == id }) { preferences.skipsCleanupModel = true }
         // Out of use first, so that a dictation cannot load it while its files are going.
         services.installed.forget(id)
         replan()
@@ -190,6 +203,8 @@ extension AppModel {
             try await store.recordSpend(aud: amount, provider: provider)
             spend = try await store.monthlySpend()
         } catch {
+            // A cost that could not be written leaves the total unknown, and unknown blocks the cloud.
+            spend = nil
             historyFailed = true
         }
         if spend?.level != old { replan() }

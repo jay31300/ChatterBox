@@ -30,6 +30,7 @@ struct AppPreferences: Codable, Equatable, Sendable {
 
     // Set-up steps that macOS cannot tell us about.
     var keepsGlobeKey = false
+    var skipsCleanupModel = false
     var hasPractised = false
     var hasTypedInRealApp = false
 
@@ -49,6 +50,7 @@ struct AppPreferences: Codable, Equatable, Sendable {
         read(.ollamaModel, into: &ollamaModel)
         read(.cloudCleanupHost, into: &cloudCleanupHost)
         read(.keepsGlobeKey, into: &keepsGlobeKey)
+        read(.skipsCleanupModel, into: &skipsCleanupModel)
         read(.hasPractised, into: &hasPractised)
         read(.hasTypedInRealApp, into: &hasTypedInRealApp)
     }

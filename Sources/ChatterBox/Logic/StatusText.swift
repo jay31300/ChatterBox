@@ -13,10 +13,11 @@ enum StatusText {
         /// The permission is there but no key presses arrive.
         case notHearingKeys
         case historyUnavailable
+        case preparingSpeech, speechFailed
 
         var needsAttention: Bool {
             switch self {
-            case .needs, .limitedControl, .notHearingKeys, .historyUnavailable: true
+            case .needs, .limitedControl, .notHearingKeys, .historyUnavailable, .speechFailed: true
             default: false
             }
         }
@@ -29,8 +30,12 @@ enum StatusText {
         if pill == .working { return .working }
         guard hasStarted else { return .starting }
         if flow.isDone(.microphone), flow.facts.systemControl == .chosenAppsOnly { return .limitedControl }
-        for step in [OnboardingStep.microphone, .systemControl, .speechModel] where !flow.isDone(step) {
-            return .needs(step)
+        for step in [OnboardingStep.microphone, .systemControl] where !flow.isDone(step) { return .needs(step) }
+        switch flow.facts.speech {
+        case .missing: return .needs(.speechModel)
+        case .failed: return .speechFailed
+        case .preparing where !isPaused: return .preparingSpeech
+        case .preparing, .ready: break
         }
         if !flow.facts.isHearingKeys { return .notHearingKeys }
         if !historyIsOpen { return .historyUnavailable }
@@ -48,6 +53,8 @@ enum StatusText {
         case .needs(.systemControl): "Needs permission to type into other apps"
         case .needs(.speechModel): "Needs its speech model"
         case .needs: "Set-up is not finished"
+        case .preparingSpeech: "Getting the speech model ready"
+        case .speechFailed: "The speech model could not be loaded"
         case .limitedControl: "macOS allows only chosen apps, so dictation cannot work"
         case .notHearingKeys: "Cannot hear the \(key.name) key"
         case .historyUnavailable: "Working, but history cannot be saved"
@@ -81,9 +88,20 @@ enum StatusText {
         }
     }
 
-    static func spending(_ status: SpendStatus) -> String? {
-        switch status.level {
+    static func skipped(_ count: Int) -> String? {
+        switch count {
+        case ...0: nil
+        case 1: "One item is damaged and cannot be shown. The rest are fine."
+        default: "\(count) items are damaged and cannot be shown. The rest are fine."
+        }
+    }
+
+    static func spending(_ status: SpendStatus?, settings: AppSettings) -> String? {
+        switch status?.level {
         case .ok: nil
+        case nil:
+            settings.allowsCloudSpeech || settings.allowsCloudCleanup
+                ? "This month’s cloud use cannot be read, so only this Mac is being used" : nil
         case .warn: "Cloud use has passed A$\(Int(SpendStatus.warnAtAUD)) this month"
         case .stop: "Cloud use reached A$\(Int(SpendStatus.stopAtAUD)) this month, so this Mac has taken over"
         }

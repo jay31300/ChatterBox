@@ -11,7 +11,8 @@ public actor ParakeetSpeech: SpeechProvider {
     private let allowDownload: @Sendable () -> Bool
     private var manager: AsrManager?
     private var loading: Task<AsrManager, any Error>?
-    private var failure: String?
+    /// Raised by `unload`, so a load that was already running is thrown away when it ends.
+    private var generation = 0
 
     /// - Parameters:
     ///   - directory: Where the model lives. Nil uses FluidAudio's cache.
@@ -31,17 +32,19 @@ public actor ParakeetSpeech: SpeechProvider {
 
     public func health() async -> ProviderHealth {
         if manager != nil { return .ready }
-        if let failure { return .unavailable(reason: failure) }
+        // A failed load stays "cold", so the next dictation tries again.
         return isInstalled() || allowDownload() ? .cold : .unavailable(reason: "Speech model not downloaded")
     }
 
     public func prepare() async throws { _ = try await loadedManager() }
 
     public func unload() async {
+        generation += 1
         loading?.cancel()
         loading = nil
-        if let manager { await manager.cleanup() }
+        let old = manager
         manager = nil
+        await old?.cleanup()
     }
 
     public func start(vocabulary: [String]) async throws -> any SpeechSession {
@@ -71,14 +74,19 @@ public actor ParakeetSpeech: SpeechProvider {
             return manager
         }
         loading = task
-        defer { loading = nil }
+        let current = generation
         do {
             let loaded = try await task.value
+            guard current == generation else {
+                // Unloaded meanwhile. Whoever asked can still use this copy; it is freed after that.
+                return loaded
+            }
             manager = loaded
-            failure = nil
+            loading = nil
             return loaded
         } catch {
-            failure = "Speech model could not be loaded"
+            if current == generation { loading = nil }
+            if error is CancellationError || Task.isCancelled { throw ProviderError.cancelled }
             throw ProviderError.notReady("Speech model could not be loaded")
         }
     }

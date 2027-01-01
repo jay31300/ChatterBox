@@ -42,6 +42,8 @@ public actor DictationController {
     var recording: SessionState?
     /// The newest dictation, which owns the pill.
     var foreground: SessionState?
+    /// Whose start was sent to the microphone last. Nobody else may stop it.
+    var microphoneOwner: UUID?
     var lastCapture: Task<Void, Never>?
     var lastProcess: Task<Void, Never>?
     var insertionQueue: Task<Void, Never>?
@@ -112,6 +114,21 @@ public actor DictationController {
         for session in sessions.values { session.cloudLane?.cancel() }
     }
 
+    /// The newest text from history after a relaunch, so `pasteLast` works before the first dictation.
+    public func seedLastResult(text: String) {
+        if lastResult == nil, !text.isEmpty { lastResult = LastResult(text: text) }
+    }
+
+    /// For "Delete everything". Also drops text held for a card or an Undo.
+    public func forgetLastResult() {
+        if lastResult?.swap != nil { emit(.swapAvailable(false)) }
+        lastResult = nil
+        waitingCard = nil
+        let hadUndo = undo != nil
+        expireUndo()
+        if case .notInserted = pill { settle() } else if hadUndo { settle() }
+    }
+
     public func update(providers: ProviderChoices) { gate.replace(providers) }
 
     /// Recent clean-up times from the performance log, oldest first, so the first dictation after
@@ -131,8 +148,8 @@ public actor DictationController {
             showLevel(session)
         case .stop(let releasedAt):
             if let session = recording { release(session, at: releasedAt) }
-        case .cancel(let offerUndo): cancel(offerUndo: offerUndo, outcome: .cancelled)
-        case .discard: if recording != nil { cancel(offerUndo: false, outcome: .discarded) }
+        case .cancel(offerUndo: true): cancel()
+        case .cancel(offerUndo: false), .discard: discardRecording()
         case .warnLongSession:
             guard let session = recording else { return }
             session.endingSoon = true
@@ -215,7 +232,8 @@ public actor DictationController {
         guard session.phase != .cancelled, session.phase != .inserting, session.phase != .done else { return }
         let wasRecording = recording === session
         tearDown(session)
-        session.writer?.enqueue { [id = session.id] in try await $0.saveOutcome(id: id, .discarded) }
+        // A slow app may have answered after some audio was already written.
+        session.writer?.enqueue { [id = session.id] in try await $0.discard(id: id) }
         show(.error(message: "ChatterBox does not type into password fields."), for: session)
         if wasRecording { emit(.recordingEndedEarly) }
         finish(session)
@@ -224,13 +242,18 @@ public actor DictationController {
     // MARK: Microphone
 
     private func capture(_ id: UUID, after previous: Task<Void, Never>?) async {
+        // A Bluetooth microphone can take seconds to start, and the previous dictation's stop can only
+        // follow its start. Starting before then would let that stop end this recording.
         if let previous {
-            _ = await runtime.result(by: runtime.now + .seconds(1)) { await previous.value }
+            _ = await runtime.result(by: runtime.now + timing.microphoneHandover) { await previous.value }
         }
         guard let session = sessions[id], !session.micShouldStop else { return }
         var failed = false
+        microphoneOwner = id
         do {
             let stream = try await dependencies.audio.start()
+            // Waited too long, and a newer dictation has the microphone now. Leave it alone.
+            guard microphoneOwner == id else { return }
             session.micRunning = true
             if session.micShouldStop { stopMicrophone(session) }
             for try await chunk in stream { take(chunk, for: session) }
@@ -246,7 +269,7 @@ public actor DictationController {
 
     private func stopMicrophone(_ session: SessionState) {
         session.micShouldStop = true
-        guard session.micRunning, session.micStopTask == nil else { return }
+        guard session.micRunning, session.micStopTask == nil, microphoneOwner == session.id else { return }
         let audio = dependencies.audio
         session.micStopTask = runtime.spawn { await audio.stop() }
     }
@@ -264,7 +287,7 @@ public actor DictationController {
 
     private func take(_ chunk: AudioChunk, for session: SessionState) {
         // Audio still arriving while the microphone drains belongs to the dictation too.
-        guard session.isCapturing || (session.phase == .processing && session.speechDeadline == nil) else { return }
+        guard session.isCapturing || (session.phase == .processing && session.speechAllowance == nil) else { return }
         if session.audio.isEmpty {
             session.timings.firstAudio = Int(session.startedAt.duration(to: runtime.now) / .milliseconds(1))
         }
@@ -276,6 +299,7 @@ public actor DictationController {
         if session.meter.add(chunk) {
             session.lastSoundAt = runtime.now
             session.noSoundShown = false
+            session.noSoundDismissed = false
         }
         switch session.phase {
         case .recording: showLevel(session)
@@ -295,7 +319,7 @@ public actor DictationController {
     private func watchForSilence(_ id: UUID) async {
         while let session = sessions[id], session.phase == .recording, !Task.isCancelled {
             let due = session.lastSoundAt + timing.silenceLimit
-            if runtime.now >= due, !session.noSoundShown {
+            if runtime.now >= due, !session.noSoundShown, !session.noSoundDismissed {
                 let device = await dependencies.audio.deviceName()
                 guard session.phase == .recording else { return }
                 if runtime.now >= session.lastSoundAt + timing.silenceLimit {
@@ -319,6 +343,8 @@ public actor DictationController {
         let id = session.id
         session.timers.append(runtime.spawn(at: time + timing.tailLimit) { await self.tailTimedOut(id) })
         startWorkingTimer(session)
+        // That state promises a live microphone, which is no longer true.
+        if session.noSoundShown { show(.working, for: session) }
         if !session.audio.isEmpty, session.meter.trailingQuiet >= timing.tailQuiet { endTail(session) }
     }
 
@@ -336,14 +362,23 @@ public actor DictationController {
 
     // MARK: Cancel
 
-    private func cancel(offerUndo: Bool, outcome: DictationOutcome) {
+    /// A stray tap or a key combination. Never touches a dictation that is already being processed.
+    private func discardRecording() {
+        guard let session = recording else { return }
+        tearDown(session)
+        session.writer?.enqueue { [id = session.id] in try await $0.discard(id: id) }
+        finish(session)
+        rest(session)
+    }
+
+    private func cancel() {
         // Esc means the newest dictation that can still be stopped.
         guard let session = recording ?? foreground, session.isCapturing || session.phase == .processing else { return }
         tearDown(session)
-        session.writer?.enqueue { [id = session.id] in try await $0.saveOutcome(id: id, outcome) }
-        guard offerUndo, !session.audio.isEmpty else {
-            rest(session)
-            return finish(session)
+        session.writer?.enqueue { [id = session.id] in try await $0.saveOutcome(id: id, .cancelled) }
+        guard !session.audio.isEmpty else {
+            finish(session)
+            return rest(session)
         }
         undo = UndoOffer(session: session, expires: runtime.now + timing.undoWindow)
         show(.cancelled, for: session)
@@ -404,9 +439,17 @@ public actor DictationController {
     }
 
     func settle() {
-        let next = waitingCard ?? .resting
-        waitingCard = nil
-        setPill(next)
+        if let card = waitingCard {
+            waitingCard = nil
+            return setPill(card)
+        }
+        // An older dictation may still be at work, for example while its model loads. It takes the
+        // pill back, which also lets Esc reach it.
+        if foreground == nil {
+            foreground = sessions.values.filter { $0.phase == .processing || $0.phase == .inserting }
+                .max { $0.startedAt < $1.startedAt }
+        }
+        setPill(foreground == nil ? .resting : .working)
     }
 
     private func rest(ifStill version: Int) {
@@ -414,7 +457,19 @@ public actor DictationController {
     }
 
     private func dismissCard() {
-        if recording == nil, pill.isCard { settle() }
+        guard let session = recording else {
+            if pill.isCard { settle() }
+            return
+        }
+        guard session.noSoundShown else { return }
+        session.noSoundShown = false
+        session.noSoundDismissed = true
+        if !session.audio.isEmpty {
+            showLevel(session)
+        } else {
+            // No level to show yet, but the microphone is on and that must stay visible.
+            show(session.handsFree ? .handsFree(level: 0, endingSoon: session.endingSoon) : .starting, for: session)
+        }
     }
 
     func emit(_ event: DictationEvent) {

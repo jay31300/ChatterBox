@@ -7,7 +7,8 @@ extension DictationController {
     func openLanes(_ session: SessionState) {
         session.reports = AsyncStream<SessionSpeechLane.Report>.makeStream()
         session.cloudFed = 0
-        session.speechDeadline = nil
+        session.speechAllowance = nil
+        session.modelReadyAt = nil
         let permitted = gate.permitted
         let open = { [runtime] (provider: any SpeechProvider) in
             SessionSpeechLane(provider: provider, vocabulary: session.settings.modelVocabulary,
@@ -31,7 +32,7 @@ extension DictationController {
             lane.append(session.audio[session.cloudFed])
             session.cloudFed += 1
         }
-        if let deadline = session.speechDeadline { lane.finish(by: deadline) }
+        if let allowance = session.speechAllowance { lane.finish(releasedAt: session.releasedAt, allowance: allowance) }
     }
 
     /// Loads the local model or opens the connection while the user is still talking.
@@ -120,14 +121,18 @@ extension DictationController {
     }
 
     private func recognise(_ session: SessionState) async -> SessionSpeechRace.Outcome {
-        let limit = session.releasedAt + timing.speechLimit(forAudio: session.meter.length)
-        session.speechDeadline = limit
-        session.localLane?.finish(by: limit)
+        let allowance = timing.speechLimit(forAudio: session.meter.length)
+        session.speechAllowance = allowance
+        session.localLane?.finish(releasedAt: session.releasedAt, allowance: allowance)
         feedCloud(session)
         let race = SessionSpeechRace(
             runtime: runtime, hasLocal: session.localLane != nil, hasCloud: session.cloudLane != nil,
-            cloudDeadline: session.releasedAt + timing.cloudSpeechLimit * scale(session), limit: limit)
+            releasedAt: session.releasedAt, cloudDeadline: session.releasedAt + timing.cloudSpeechLimit * scale(session),
+            allowance: allowance, loadLimit: timing.modelLoadLimit)
         let outcome = await race.run(session.reports.stream)
+        if case .text(_, let provider) = outcome, let lane = session.localLane, lane.providerID == provider {
+            session.modelReadyAt = lane.readyAt
+        }
         closeLanes(session)
         return outcome
     }
@@ -135,7 +140,7 @@ extension DictationController {
     private func saveRaw(_ text: String, provider: String, for session: SessionState) async {
         let now = runtime.now
         // A slow disk may use the time left before the rules-only limit, but never push past it.
-        let cleanupLimit = session.releasedAt + timing.cleanupLimit * scale(session)
+        let cleanupLimit = session.limitsStart + timing.cleanupLimit * scale(session)
         let deadline = max(now + .milliseconds(50), min(now + timing.storeLimit, cleanupLimit))
         let id = session.id
         await session.writer?.write(by: deadline) { try await $0.saveRaw(id: id, text: text, speechProvider: provider) }
@@ -162,7 +167,7 @@ extension DictationController {
         let permitted = gate.permitted
         guard let chosen = permitted.cleanup else { return plain }
         let fallback = TextChoice(text: text, source: .fallback)
-        let limit = session.releasedAt + timing.cleanupLimit * scale(session)
+        let limit = session.limitsStart + timing.cleanupLimit * scale(session)
         guard runtime.now < limit else { return fallback }
 
         var alternates = permitted.cleanupAlternates.filter { session.cleanupHealth[$0.id] == .ready }
@@ -171,13 +176,15 @@ extension DictationController {
             guard !alternates.isEmpty else { return fallback }
             primary = alternates.removeFirst()
         }
+        let terms = await relevantTerms(for: text, context: context, by: limit)
+        guard session.phase == .processing, runtime.now < limit else { return fallback }
         session.timings.cleanupStart = session.milliseconds(at: runtime.now)
         let result = await SessionCleanupRace(
             runtime: runtime, primary: primary,
             alternate: alternates.first.map { .init(provider: $0, expectedTime: expectedCleanupTime($0.id)) },
             alternateDelay: timing.alternateDelay * scale(session),
             request: CleanupRequest(
-                transcript: text, vocabulary: session.settings.modelVocabulary, appCategory: context.appCategory,
+                transcript: text, vocabulary: terms ?? session.settings.modelVocabulary, appCategory: context.appCategory,
                 level: context.level, maxOutputTokens: max(128, text.utf8.count / 2 + 64), deadline: limit),
             mayUseAlternate: { [weak self, id = alternates.first?.id] in
                 await self?.gate.permitted.cleanupAlternates.contains { $0.id == id } ?? false
@@ -188,6 +195,15 @@ extension DictationController {
         result.times.forEach { noteCleanupTime($0.time, for: $0.providerID) }
         guard case .accepted(let cleaned, let provider) = result.outcome, !cleaned.isEmpty else { return fallback }
         return TextChoice(text: pipeline.polish(cleaned, from: text, context: context), source: .cleanup, provider: provider)
+    }
+
+    /// Runs off the actor with a limit, as a big dictionary and a long dictation take real work.
+    private func relevantTerms(for text: String, context: TextContext,
+                               by limit: ContinuousClock.Instant) async -> [String]? {
+        let pipeline = dependencies.pipeline
+        return await runtime.result(by: min(limit, runtime.now + timing.termLimit)) {
+            Array(pipeline.relevantTerms(for: text, context: context).prefix(DictationSettings.modelVocabularyLimit))
+        }
     }
 
     // MARK: Insertion
@@ -241,6 +257,8 @@ extension DictationController {
             try await $0.saveTimings(id: id, timings)
         }
         finish(session)
+        let used = DictionaryUse.terms(session.settings.vocabulary, in: choice.text)
+        if !used.isEmpty { emit(.termsUsed(used)) }
     }
 
     /// The only call that inserts text. A paste with no answer counts as unconfirmed and is never
@@ -260,14 +278,23 @@ extension DictationController {
     // MARK: Endings without text
 
     private func nothingRecorded(_ session: SessionState) {
-        guard session.micFailed else { return noSpeech(session) }
+        // A press too short for the microphone to answer is the microphone's doing, not the speaker's.
+        let wasBrief = session.startedAt.duration(to: session.releasedAt) < timing.silenceLimit
+        if !session.micFailed, wasBrief {
+            // By the time a newer dictation ends, this advice would only confuse.
+            if let foreground, foreground !== session {
+                session.writer?.enqueue { [id = session.id] in try await $0.saveOutcome(id: id, .failed) }
+                return finish(session)
+            }
+            return fail(session, message: "The microphone was still starting. Wait for the bars to move, then speak.")
+        }
         fail(session, message: "The microphone did not start. Check it in System Settings, then try again.")
     }
 
     private func noSpeech(_ session: SessionState) {
         session.writer?.enqueue { [id = session.id] in try await $0.saveOutcome(id: id, .noSpeech) }
-        rest(session)
         finish(session)
+        rest(session)
     }
 
     private func fail(_ session: SessionState, message: String) {

@@ -40,6 +40,7 @@ public final class MicrophoneCapture: AudioCapture, @unchecked Sendable {
     private var recording: Recording?
     private var timer: (any DispatchSourceTimer)?
     private var refreshIsDue = false
+    private var stops = StopLedger()
 
     private let observer: HardwareObserver
 
@@ -90,8 +91,9 @@ public final class MicrophoneCapture: AudioCapture, @unchecked Sendable {
         }
     }
 
+    /// Call once for each `start()` that succeeded. A late call for an earlier one is ignored.
     public func stop() async {
-        await onQueue { $0.end(throwing: nil) }
+        await onQueue { if $0.stops.stopArrived(at: .now) { $0.end(throwing: nil) } }
     }
 
     public func deviceName() async -> String {
@@ -143,6 +145,7 @@ public final class MicrophoneCapture: AudioCapture, @unchecked Sendable {
             queue.async { if self.recording?.id == id { self.end(throwing: nil) } }
         }
         recording = new
+        stops.started(at: .now)
         startTimer()
         return stream
     }

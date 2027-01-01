@@ -26,7 +26,6 @@ extension AppModel {
         }
         pill = new
         standIn = nil
-        standInText = nil
         playSound(from: old, to: new)
         refreshPill(on: new == .starting ? services.context.activeScreen() : nil)
         if new.isIdle { relieveMemory() }
@@ -59,9 +58,7 @@ extension AppModel {
     }
 
     private func standInPressed(_ action: PillAction, _ display: PillDisplay) {
-        if action == .copy, let text = standInText { services.inserter.copyToClipboard(text) }
         standIn = nil
-        standInText = nil
         refreshPill()
         if action == .messageAction, display == PillMapping.setUpNeeded { perform(.openSetUp) }
     }
@@ -76,8 +73,7 @@ extension AppModel {
         case .dismiss:
             controller.send(.dismissCard)
             // Some messages are not the session's to dismiss, so they are hidden here as well.
-            standIn = PillMapping.display(
-                for: .resting, context: .init(showsRestingPill: preferences.showsRestingPill))
+            standIn = PillMapping.afterClosing(pill, context: .init(showsRestingPill: preferences.showsRestingPill))
             refreshPill()
         case .copy(let text):
             services.inserter.copyToClipboard(text)
@@ -102,6 +98,8 @@ extension AppModel {
             if isAvailable { offerSwap() } else { withdrawSwap() }
         case .storeFailed:
             historyFailed = true
+        case .termsUsed(let used):
+            Task { await termsWereUsed(used) }
         }
     }
 
@@ -113,6 +111,7 @@ extension AppModel {
             services.inserter.noteKeyPress()
             if swap.keyPressed() { endSwap() }
         case .refused:
+            guard pill.isIdle else { return }
             standIn = PillMapping.setUpNeeded
             refreshPill(on: services.context.activeScreen())
         case .spent(let amount, let provider):
@@ -183,24 +182,5 @@ extension AppModel {
 
     // MARK: Paste again
 
-    func pasteLast() {
-        if sessionHasResult { return services.controller.send(.pasteLast) }
-        guard pill.isIdle else { return }
-        Task {
-            guard let text = try? await services.store.current().lastResult()?.bestText else { return }
-            let inserter = services.inserter
-            // With nowhere to type, the inserter would refuse and leave the text on the clipboard.
-            guard let target = await inserter.currentTarget() else {
-                inserter.copyToClipboard(text)
-                return showCard(text)
-            }
-            if await inserter.insert(text, expecting: target) != .confirmed { showCard(text) }
-        }
-    }
-
-    private func showCard(_ text: String) {
-        standIn = .notInserted(text: text)
-        standInText = text
-        refreshPill(on: services.context.activeScreen())
-    }
+    func pasteLast() { services.controller.send(.pasteLast) }
 }

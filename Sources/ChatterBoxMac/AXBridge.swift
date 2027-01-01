@@ -2,28 +2,13 @@ import ApplicationServices
 import Foundation
 import Synchronization
 
-/// What we learn about the focused element. Never includes its text.
-struct FocusReading: Sendable, Equatable {
-    var elementID: String
-    var role: String?
-    var subrole: String?
-    var isWebContent = false
-    var canSetSelectedText = false
-    var position: TextPosition?
-}
-
-/// How much text a field holds and where the caret is. Used to tell whether an insertion landed.
-struct TextPosition: Sendable, Equatable {
-    var characters: Int?
-    var caret: Int?
-    var selected: Int?
-}
-
 /// Accessibility calls wait for the other app to answer, so they all run on this queue with short
-/// limits and never on the main thread.
+/// limits and never on the main thread. Our own windows go through `OwnWindow` instead.
 enum AXBridge {
     enum PressResult: Sendable, Equatable {
         case pressed, noSuchItem, failed(Int32)
+        /// The last check before pressing said no. Nothing was pressed.
+        case stoppedByCheck
     }
 
     enum SetResult: Sendable, Equatable {
@@ -54,23 +39,14 @@ enum AXBridge {
     // MARK: Reading
 
     static func readFocus(processID: pid_t) async -> FocusReading? {
-        await run {
-            guard let element = focusedElement(processID) else { return nil }
-            var settable = DarwinBoolean(false)
-            let status = AXUIElementIsAttributeSettable(element, kAXSelectedTextAttribute as CFString, &settable)
-            return FocusReading(
-                elementID: identifier(element, processID),
-                role: string(element, kAXRoleAttribute),
-                subrole: string(element, kAXSubroleAttribute),
-                isWebContent: attributeNames(element).contains("AXDOMIdentifier"),
-                canSetSelectedText: status == .success && settable.boolValue,
-                position: position(element))
-        }
+        if OwnWindow.isOurs(processID) { return await OwnWindow.readFocus() }
+        return await run { focus(processID) }
     }
 
     /// Whether the text just before the caret is exactly `text`. Nil when it cannot be read.
     static func textBeforeCaret(processID: pid_t, matches text: String) async -> Bool? {
-        await run {
+        if OwnWindow.isOurs(processID) { return await OwnWindow.textBeforeCaret(matches: text) }
+        return await run {
             let length = text.utf16.count
             guard let element = focusedElement(processID), let caret = position(element)?.caret else { return nil }
             guard caret >= length else { return false }
@@ -83,7 +59,8 @@ enum AXBridge {
     static func textAroundSelection(
         processID: pid_t, elementID: String?, skipping: Int = 0, limit: Double
     ) async -> CursorText? {
-        await run(within: limit) { deadline in
+        if OwnWindow.isOurs(processID) { return await OwnWindow.textAroundSelection(skipping: skipping) }
+        return await run(within: limit) { deadline in
             // Every question gets only the time that is left.
             func allowed(_ element: AXUIElement) -> Bool {
                 let left = (deadline - ContinuousClock.now) / Duration.seconds(1)
@@ -99,7 +76,7 @@ enum AXBridge {
             }
             let app = AXUIElementCreateApplication(processID)
             guard allowed(app), let focused = element(app, kAXFocusedUIElementAttribute),
-                  elementID == nil || elementID == identifier(focused, processID),
+                  isElement(elementID, focused, processID),
                   allowed(focused), let selection = selectedRange(focused), allowed(focused),
                   let ranges = CursorFitPlan.ranges(
                     selectionStart: selection.location, selectionLength: selection.length,
@@ -114,8 +91,10 @@ enum AXBridge {
 
     /// Replaces the selection, or inserts at the caret, without the clipboard.
     static func insert(_ text: String, processID: pid_t) async -> SetResult {
-        await run {
-            guard let element = focusedElement(processID) else { return .notSupported }
+        if OwnWindow.isOurs(processID) { return await OwnWindow.insert(text) ? .accepted : .notSupported }
+        return await run {
+            guard let element = focusedElement(processID),
+                  string(element, kAXSubroleAttribute) != "AXSecureTextField" else { return .notSupported }
             // Web pages often accept this call and then ignore it, so do not trust them with it.
             guard !attributeNames(element).contains("AXDOMIdentifier") else { return .notSupported }
             var settable = DarwinBoolean(false)
@@ -130,8 +109,15 @@ enum AXBridge {
     }
 
     /// Presses the menu item whose shortcut is Command plus `character`, whatever its language.
-    static func pressMenuItem(command character: String, processID: pid_t) async -> PressResult {
-        await run {
+    /// Finding it can be slow, so `isSafe` is asked about the focused field just before pressing.
+    static func pressMenuItem(
+        command character: String, processID: pid_t, isSafe: @escaping @Sendable (FocusReading?) -> Bool
+    ) async -> PressResult {
+        if OwnWindow.isOurs(processID) {
+            guard isSafe(await OwnWindow.readFocus()) else { return .stoppedByCheck }
+            return await OwnWindow.perform(command: character) ? .pressed : .noSuchItem
+        }
+        return await run {
             let app = AXUIElementCreateApplication(processID)
             AXUIElementSetMessagingTimeout(app, 0.5)
             guard let bar = element(app, kAXMenuBarAttribute) else { return .noSuchItem }
@@ -141,6 +127,7 @@ enum AXBridge {
                         guard string(item, kAXMenuItemCmdCharAttribute)?.uppercased() == character.uppercased(),
                               // Zero means Command alone.
                               integer(item, kAXMenuItemCmdModifiersAttribute) == 0 else { continue }
+                        guard isSafe(focus(processID)) else { return .stoppedByCheck }
                         AXUIElementSetMessagingTimeout(item, 2)
                         let status = AXUIElementPerformAction(item, kAXPressAction as CFString)
                         return status == .success || status == .cannotComplete ? .pressed : .failed(status.rawValue)
@@ -164,6 +151,24 @@ enum AXBridge {
 
     // MARK: Helpers, all on the queue
 
+    private static func focus(_ processID: pid_t) -> FocusReading? {
+        guard let element = focusedElement(processID) else { return nil }
+        var settable = DarwinBoolean(false)
+        let status = AXUIElementIsAttributeSettable(element, kAXSelectedTextAttribute as CFString, &settable)
+        let role = string(element, kAXRoleAttribute)
+        let isWebContent = attributeNames(element).contains("AXDOMIdentifier")
+        return FocusReading(
+            elementID: FieldIdentity.make(
+                processID: processID, elementHash: UInt(CFHash(element)), isWebContent: isWebContent, role: role,
+                domIdentifier: isWebContent ? string(element, "AXDOMIdentifier") : nil,
+                frame: isWebContent ? frame(element) : nil),
+            role: role,
+            subrole: string(element, kAXSubroleAttribute),
+            isWebContent: isWebContent,
+            canSetSelectedText: status == .success && settable.boolValue,
+            position: position(element))
+    }
+
     private static func focusedElement(_ processID: pid_t) -> AXUIElement? {
         let app = AXUIElementCreateApplication(processID)
         AXUIElementSetMessagingTimeout(app, readLimit)
@@ -181,8 +186,26 @@ enum AXBridge {
     }
 
     /// Equal elements have equal hashes, so this identifies the field without naming it.
-    private static func identifier(_ element: AXUIElement, _ processID: pid_t) -> String {
-        "\(processID)-\(CFHash(element))"
+    private static func elementName(_ element: AXUIElement, _ processID: pid_t) -> String {
+        FieldIdentity.make(
+            processID: processID, elementHash: UInt(CFHash(element)), isWebContent: false, role: nil,
+            domIdentifier: nil, frame: nil)
+    }
+
+    private static func isElement(_ wanted: String?, _ element: AXUIElement, _ processID: pid_t) -> Bool {
+        guard let wanted else { return true }
+        return FieldIdentity.element(of: wanted) == elementName(element, processID)
+    }
+
+    private static func frame(_ element: AXUIElement) -> CGRect? {
+        guard let place = copy(element, kAXPositionAttribute), CFGetTypeID(place) == AXValueGetTypeID(),
+              let extent = copy(element, kAXSizeAttribute), CFGetTypeID(extent) == AXValueGetTypeID() else { return nil }
+        var origin = CGPoint.zero
+        var size = CGSize.zero
+        // Safe: both types were checked on the lines above.
+        guard AXValueGetValue(place as! AXValue, .cgPoint, &origin),
+              AXValueGetValue(extent as! AXValue, .cgSize, &size) else { return nil }
+        return CGRect(origin: origin, size: size)
     }
 
     private static func selectedRange(_ element: AXUIElement) -> CFRange? {

@@ -3,7 +3,8 @@ import Foundation
 /// Chooses between the local and the cloud transcript.
 ///
 /// The cloud one wins only if it arrives by `cloudDeadline`. After that the local one is used, even
-/// if the cloud text turns up first, unless the local recogniser fails or hears nothing.
+/// if the cloud text turns up first, unless the local recogniser fails, hears nothing or is still
+/// loading its model.
 struct SessionSpeechRace: Sendable {
     enum Outcome: Sendable, Equatable {
         case text(String, providerID: String)
@@ -14,17 +15,20 @@ struct SessionSpeechRace: Sendable {
     let runtime: SessionRuntime
     let hasLocal: Bool
     let hasCloud: Bool
+    let releasedAt: ContinuousClock.Instant
     let cloudDeadline: ContinuousClock.Instant
-    /// When to give up altogether.
-    let limit: ContinuousClock.Instant
+    /// Given to the recogniser from release, or from when its model finished loading if later.
+    let allowance: Duration
+    /// Longest wait for the local model to load, from release.
+    let loadLimit: Duration
 
     private enum Lane {
         case pending, failed
         case heard(String, providerID: String)
 
-        init(_ report: SessionSpeechLane.Report) {
-            self = report.text.map {
-                .heard($0.trimmingCharacters(in: .whitespacesAndNewlines), providerID: report.providerID)
+        init(_ text: String?, from providerID: String) {
+            self = text.map {
+                .heard($0.trimmingCharacters(in: .whitespacesAndNewlines), providerID: providerID)
             } ?? .failed
         }
 
@@ -46,26 +50,43 @@ struct SessionSpeechRace: Sendable {
         let tasks = [
             runtime.spawn { for await report in reports { continuation.yield(.report(report)) } },
             runtime.spawn(at: cloudDeadline) { continuation.yield(.cloudDeadline) },
-            runtime.spawn(at: limit) { continuation.yield(.limit) },
         ]
-        defer { tasks.forEach { $0.cancel() } }
+        func giveUp(at time: ContinuousClock.Instant) -> Task<Void, Never> {
+            runtime.spawn(at: time) { continuation.yield(.limit) }
+        }
+        var limit = giveUp(at: releasedAt + (hasLocal ? loadLimit : allowance))
+        defer {
+            tasks.forEach { $0.cancel() }
+            limit.cancel()
+        }
 
         var local = hasLocal ? Lane.pending : .failed
         var cloud = hasCloud ? Lane.pending : .failed
+        var localIsLoading = hasLocal
         var cloudIsLate = false
         var cloudWasInTime = false
         if !hasLocal, !hasCloud { return .failed }
 
         for await event in events {
             switch event {
-            case .report(let report) where report.isCloud:
-                cloud = Lane(report)
-                cloudWasInTime = !cloudIsLate && runtime.now <= cloudDeadline
-            case .report(let report): local = Lane(report)
+            case .report(let report):
+                if !report.isCloud, localIsLoading {
+                    // Loaded, or failed to. Either way the ordinary limit takes over.
+                    localIsLoading = false
+                    limit.cancel()
+                    limit = giveUp(at: max(releasedAt, report.at) + allowance)
+                }
+                guard case .ended(let text) = report.progress else { break }
+                if report.isCloud {
+                    cloud = Lane(text, from: report.providerID)
+                    cloudWasInTime = !cloudIsLate && runtime.now <= cloudDeadline
+                } else {
+                    local = Lane(text, from: report.providerID)
+                }
             case .cloudDeadline: cloudIsLate = true
             case .limit: return local.outcome ?? cloud.outcome ?? .failed
             }
-            if cloudWasInTime, let outcome = cloud.outcome { return outcome }
+            if cloudWasInTime || (cloudIsLate && localIsLoading), let outcome = cloud.outcome { return outcome }
             if let outcome = local.outcome, cloudIsLate || !cloud.isPending { return outcome }
             if !local.isPending {
                 if let outcome = cloud.outcome { return outcome }

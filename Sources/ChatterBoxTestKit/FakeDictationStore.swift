@@ -3,7 +3,7 @@ import Foundation
 
 public actor FakeDictationStore: DictationStore {
     public enum Call: String, Sendable, CaseIterable {
-        case begin, audio, raw, final, outcome, timings
+        case begin, audio, raw, final, outcome, timings, discard
     }
     public struct Failure: Error {}
 
@@ -23,7 +23,8 @@ public actor FakeDictationStore: DictationStore {
     private var failing: Set<Call> = []
     private var delay = 0
     private var hangs = false
-    /// In the order they were begun.
+    public private(set) var discarded: [UUID] = []
+    /// In the order they were begun, including any since discarded.
     public private(set) var order: [UUID] = []
     public private(set) var records: [UUID: Record] = [:]
 
@@ -65,6 +66,12 @@ public actor FakeDictationStore: DictationStore {
 
     public func saveTimings(id: UUID, _ timings: DictationTimings) async throws {
         try await change(.timings, id) { $0.timings = timings }
+    }
+
+    public func discard(id: UUID) async throws {
+        try await pass(.discard)
+        records[id] = nil
+        discarded.append(id)
     }
 
     private func pass(_ call: Call) async throws {

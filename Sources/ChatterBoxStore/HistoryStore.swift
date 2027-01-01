@@ -17,6 +17,14 @@ public actor HistoryStore: DictationStore {
     let calendar: Calendar
     private var database: Database?
     var writers: [UUID: AudioWriter] = [:]
+    /// Ids that must never come back, whatever is still queued for them.
+    private var discarded: Set<UUID> = []
+    var damagedRows: Set<String> = []
+    /// Set when a charge could not be written, which leaves the monthly total unknown.
+    var lostSpend = false
+
+    /// Damaged rows that lists have left out so far, so the app can say so.
+    public var skippedRowCount: Int { damagedRows.count }
 
     /// Opens or creates the store. A key is only made when there is no data to lock out.
     public init(directory: URL, secrets: any SecretStore, makeCipher: CipherFactory,
@@ -57,7 +65,14 @@ public actor HistoryStore: DictationStore {
         }
 
         try db.configure()
+        let previousVersion = try Schema.version(of: db)
         try Schema.migrate(db)
+        if (1..<3).contains(previousVersion) {
+            for file in try files.contentsOfDirectory(atPath: audio.path) {
+                try db.run("UPDATE dictations SET has_audio = 1 WHERE id = ?",
+                           [.text((file as NSString).deletingPathExtension)])
+            }
+        }
         if check == nil {
             let sealed = try cipher.seal(Self.keyCheckPlaintext, context: Self.keyCheckContext)
             try db.run("INSERT OR IGNORE INTO meta (name, value) VALUES ('key_check', ?)", [.blob(sealed)])
@@ -82,6 +97,7 @@ public actor HistoryStore: DictationStore {
     // MARK: DictationStore
 
     public func begin(id: UUID, startedAt: Date, target: InsertionTarget?) throws {
+        guard !discarded.contains(id) else { return }
         let stored = target.map { StoredTarget(bundleID: $0.bundleID, appName: $0.appName, category: $0.category) }
         let sealed = try stored.map { try seal(JSONEncoder().encode($0), "dictations.target", id) }
         try db().run("INSERT INTO dictations (id, started_at, target) VALUES (?, ?, ?)",
@@ -89,10 +105,10 @@ public actor HistoryStore: DictationStore {
     }
 
     public func appendAudio(id: UUID, _ chunk: AudioChunk) throws {
+        guard !discarded.contains(id) else { return }
         if let writer = writers[id] { return try writer.append(chunk.samples) }
-        guard try !db().query("SELECT 1 FROM dictations WHERE id = ?", [.text(id.uuidString)]).isEmpty else {
-            throw StoreError.unknownDictation(id)
-        }
+        // Marked before the first write, so a crash cannot leave audio that recovery overlooks.
+        try update(id, "UPDATE dictations SET has_audio = 1 WHERE id = ?", [])
         let writer = try AudioWriter(url: audioURL(id), id: id, cipher: cipher)
         writers[id] = writer
         syncAudioFolder()
@@ -100,18 +116,21 @@ public actor HistoryStore: DictationStore {
     }
 
     public func saveRaw(id: UUID, text: String, speechProvider: String) throws {
+        guard !discarded.contains(id) else { return }
         let sealed = try seal(Data(text.utf8), "dictations.raw_text", id)
         try update(id, "UPDATE dictations SET raw_text = ?, speech_provider = ? WHERE id = ?",
                    [sealed, .text(speechProvider)])
     }
 
     public func saveFinal(id: UUID, text: String, source: FinalTextSource, cleanupProvider: String?) throws {
+        guard !discarded.contains(id) else { return }
         let sealed = try seal(Data(text.utf8), "dictations.final_text", id)
         try update(id, "UPDATE dictations SET final_text = ?, final_source = ?, cleanup_provider = ? WHERE id = ?",
                    [sealed, .text(source.rawValue), .optional(cleanupProvider)])
     }
 
     public func saveOutcome(id: UUID, _ outcome: DictationOutcome) throws {
+        guard !discarded.contains(id) else { return }
         try update(id, "UPDATE dictations SET outcome = ? WHERE id = ?", [.text(outcome.rawValue)])
         writers[id] = nil
         guard try settings().audioRetention == .never else { return }
@@ -122,6 +141,7 @@ public actor HistoryStore: DictationStore {
     }
 
     public func saveTimings(id: UUID, _ timings: DictationTimings) throws {
+        guard !discarded.contains(id) else { return }
         let row = try db().query("SELECT speech_provider, cleanup_provider FROM dictations WHERE id = ?",
                                  [.text(id.uuidString)]).first
         guard let row else { throw StoreError.unknownDictation(id) }
@@ -130,6 +150,12 @@ public actor HistoryStore: DictationStore {
             .map { $0.map { SQLValue.int(Int64($0)) } ?? .null }
         try db().run("INSERT OR REPLACE INTO performance_log VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                      [.text(id.uuidString), .real(now().timeIntervalSince1970), row[0], row[1]] + values)
+    }
+
+    /// Removes every trace, audio and timings included, and ignores anything saved for `id` afterwards.
+    public func discard(id: UUID) throws {
+        discarded.insert(id)
+        try delete(id: id)
     }
 
     // MARK: Deleting
@@ -141,10 +167,12 @@ public actor HistoryStore: DictationStore {
             try db().run("DELETE FROM dictations WHERE id = ?", [.text(id.uuidString)])
             try db().run("DELETE FROM performance_log WHERE dictation_id = ?", [.text(id.uuidString)])
         }
+        damagedRows.remove(id.uuidString)
         try db().run("PRAGMA wal_checkpoint(TRUNCATE)")
     }
 
-    /// Removes the database, all audio and the database key. Provider API keys stay.
+    /// Removes the database, all audio and the database key. Provider API keys and
+    /// the monthly cloud spend stay.
     public func deleteEverything() throws {
         writers = [:]
         database?.close()
@@ -216,8 +244,8 @@ public actor HistoryStore: DictationStore {
 
     func removeAudio(_ id: UUID) throws {
         let url = audioURL(id)
-        guard FileManager.default.fileExists(atPath: url.path) else { return }
-        try FileManager.default.removeItem(at: url)
+        if FileManager.default.fileExists(atPath: url.path) { try FileManager.default.removeItem(at: url) }
+        try db().run("UPDATE dictations SET has_audio = 0 WHERE id = ? AND has_audio = 1", [.text(id.uuidString)])
     }
 
     /// Makes a new file's directory entry durable too.

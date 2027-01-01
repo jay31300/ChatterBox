@@ -67,6 +67,8 @@ extension DictationController {
         let replaced = await runtime.result(by: runtime.now + timing.insertionLimit) {
             await inserter.replaceLastInsertion(with: swap.other)
         } ?? false
+        // Forgotten while the swap was on its way.
+        guard lastResult != nil else { return }
         if replaced {
             // Pressing again swaps back, within the same 30 s.
             lastResult = LastResult(text: swap.other, swap: (last.text, swap.expires))
@@ -88,7 +90,9 @@ extension DictationController {
         if target?.isSecureField == true {
             return showFromAction(.error(message: "ChatterBox does not type into password fields."))
         }
-        switch await insertOnce(last.text, expecting: target ?? .unknown) {
+        let outcome = await insertOnce(last.text, expecting: target ?? .unknown)
+        guard lastResult != nil else { return }
+        switch outcome {
         case .confirmed:
             remember(last.text, original: last.swap?.other, outcome: .confirmed)
             showFromAction(.inserted)
