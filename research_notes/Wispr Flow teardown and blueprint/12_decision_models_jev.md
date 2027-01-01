@@ -6,7 +6,7 @@ Labels:
 - **[V]** vendor or project author's own claim. **[I]** independent measurement (often one person, small sample). **[C]** own calculation. Anything under "Inferences" is judgement.
 - **[S]** Search summary, page not read. No label on access means the GitHub, npm, Hugging Face or arXiv page was read directly.
 
-## Verdict: should ChatterBox use one?
+## Verdict: should MockingJay use one?
 
 ### Takeaway
 **Reject hosted Jev in the live path. Trial a local model later, in shadow mode only. Adopt rules plus the clean-up LLM for version 1.** The decisions we need are either free with rules or already made inside the clean-up call, and the best evidence we have shows the remaining ones are not accurate enough without tuning.

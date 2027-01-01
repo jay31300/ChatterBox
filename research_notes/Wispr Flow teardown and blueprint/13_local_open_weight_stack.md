@@ -1,4 +1,4 @@
-# Fully local, open weight stack for ChatterBox
+# Fully local, open weight stack for MockingJay
 
 Checked 1 January 2027. Builds on notes 07 (speech) and 08 (clean-up); their tables are not repeated.
 

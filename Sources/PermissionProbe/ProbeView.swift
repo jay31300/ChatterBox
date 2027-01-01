@@ -1,4 +1,4 @@
-import ChatterBoxMac
+import MockingJayMac
 import SwiftUI
 
 struct ProbeView: View {
@@ -24,8 +24,8 @@ struct ProbeView: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text("ChatterBox permission probe").font(.title2.bold())
-            Text("This checks which macOS permissions ChatterBox needs. Nothing leaves your Mac unless you paste the report somewhere.")
+            Text("MockingJay permission probe").font(.title2.bold())
+            Text("This checks which macOS permissions MockingJay needs. Nothing leaves your Mac unless you paste the report somewhere.")
                 .foregroundStyle(.secondary)
             Text(model.macDescription).font(.callout)
         }

@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "ChatterBox clean-up golden case",
+  "title": "MockingJay clean-up golden case",
   "description": "One line of cases/public/cleanup.jsonl. All text is synthetic.",
   "type": "object",
   "additionalProperties": false,

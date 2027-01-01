@@ -31,26 +31,26 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: |
-          scripts/make-app.sh PermissionProbe chatterbox.probe "ChatterBox Probe" 2>&1 | tail -40
-          LSUIELEMENT=1 scripts/make-app.sh ChatterBox chatterbox.app.dev "ChatterBox" 2>&1 | tail -120
+          scripts/make-app.sh PermissionProbe mockingjay.probe "MockingJay Probe" 2>&1 | tail -40
+          LSUIELEMENT=1 scripts/make-app.sh MockingJay mockingjay.app.dev "MockingJay" 2>&1 | tail -120
         shell: bash -eo pipefail {0}
       # ditto keeps the signature intact, which a plain artifact upload does not.
       - run: |
           cd dist
-          ditto -c -k --keepParent "ChatterBox Probe.app" ChatterBox-Probe.zip
-          ditto -c -k --keepParent "ChatterBox.app" ChatterBox.zip
+          ditto -c -k --keepParent "MockingJay Probe.app" MockingJay-Probe.zip
+          ditto -c -k --keepParent "MockingJay.app" MockingJay.zip
           du -sh *.app
       - name: Do they open and stay open?
         run: |
-          open "dist/ChatterBox Probe.app"; open "dist/ChatterBox.app"; sleep 15
+          open "dist/MockingJay Probe.app"; open "dist/MockingJay.app"; sleep 15
           screencapture -x dist/screen.png || true
           pgrep -lf "MacOS/PermissionProbe" && echo "CB-APP probe still running"
-          pgrep -lf "MacOS/ChatterBox" && echo "CB-APP app still running"
+          pgrep -lf "MacOS/MockingJay" && echo "CB-APP app still running"
           ls ~/Library/Logs/DiagnosticReports 2>/dev/null || true
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: screen, path: dist/screen.png, if-no-files-found: ignore }
       - uses: actions/upload-artifact@v4
-        with: { name: ChatterBox-Probe, path: dist/ChatterBox-Probe.zip }
+        with: { name: MockingJay-Probe, path: dist/MockingJay-Probe.zip }
       - uses: actions/upload-artifact@v4
-        with: { name: ChatterBox-app, path: dist/ChatterBox.zip }
+        with: { name: MockingJay-app, path: dist/MockingJay.zip }

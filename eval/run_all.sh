@@ -2,7 +2,7 @@
 # Fetch, run and score every candidate. Models and builds go in $WORK, never in the repository.
 set -euo pipefail
 eval_dir="$(cd "$(dirname "$0")" && pwd)"
-WORK="${WORK:-$HOME/chatterbox-bakeoff}"
+WORK="${WORK:-$HOME/mockingjay-bakeoff}"
 SOURCE="${SOURCE:-hf}"          # docker = general models only
 THREADS="${THREADS:-3}"
 OUT="${OUT:-$WORK/out}"

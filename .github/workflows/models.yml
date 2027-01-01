@@ -4,7 +4,7 @@ name: models
 on:
   push:
     branches: ["claude/**", main]
-    paths: ["Sources/ChatterBoxSpeech/**", "Sources/ChatterBoxLocal/**", "Tests/ChatterBoxSpeechTests/**", "Tests/ChatterBoxLocalTests/**", ".github/workflows/models.yml", "Sources/ChatterBoxModels/**", "Tests/ChatterBoxAppTests/RealModelsTests.swift", "Package.swift"]
+    paths: ["Sources/MockingJaySpeech/**", "Sources/MockingJayLocal/**", "Tests/MockingJaySpeechTests/**", "Tests/MockingJayLocalTests/**", ".github/workflows/models.yml", "Sources/MockingJayModels/**", "Tests/MockingJayAppTests/RealModelsTests.swift", "Package.swift"]
   workflow_dispatch:
 permissions:
   contents: read
@@ -39,12 +39,12 @@ jobs:
           ls -l speech.wav
       - name: Speech model
         env: { CB_SPEECH_WAV: "${{ github.workspace }}/speech.wav" }
-        run: swift test --filter ChatterBoxSpeechTests 2>&1 | tail -80
+        run: swift test --filter MockingJaySpeechTests 2>&1 | tail -80
         shell: bash -eo pipefail {0}
       - name: Clean-up model
         if: always()
         env: { CB_CLEANUP_MODEL: "${{ github.workspace }}/models/cleanup.gguf", CB_CPU_ONLY: "1" }
-        run: swift test -c release -Xswiftc -enable-testing --filter ChatterBoxLocalTests 2>&1 | tail -80
+        run: swift test -c release -Xswiftc -enable-testing --filter MockingJayLocalTests 2>&1 | tail -80
         shell: bash -eo pipefail {0}
       - name: Download, speak, tidy and save, all through the app's own code
         if: always()

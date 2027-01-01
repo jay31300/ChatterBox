@@ -5,20 +5,20 @@ import PackageDescription
 // Everything that touches Apple frameworks lives in targets that are only declared on macOS.
 
 var products: [Product] = [
-    .library(name: "ChatterBoxCore", targets: ["ChatterBoxCore"]),
+    .library(name: "MockingJayCore", targets: ["MockingJayCore"]),
 ]
 var dependencies: [Package.Dependency] = []
 var targets: [Target] = [
-    .target(name: "ChatterBoxCore"),
-    .target(name: "ChatterBoxTestKit", dependencies: ["ChatterBoxCore"]),
-    .target(name: "ChatterBoxCloud", dependencies: ["ChatterBoxCore"]),
-    .target(name: "ChatterBoxModels", dependencies: ["ChatterBoxCore", "ChatterBoxCloud"]),
+    .target(name: "MockingJayCore"),
+    .target(name: "MockingJayTestKit", dependencies: ["MockingJayCore"]),
+    .target(name: "MockingJayCloud", dependencies: ["MockingJayCore"]),
+    .target(name: "MockingJayModels", dependencies: ["MockingJayCore", "MockingJayCloud"]),
     .systemLibrary(name: "CSQLite", path: "Sources/CSQLite", providers: [.apt(["libsqlite3-dev"])]),
-    .target(name: "ChatterBoxStore", dependencies: ["ChatterBoxCore", "CSQLite"]),
-    .testTarget(name: "ChatterBoxCoreTests", dependencies: ["ChatterBoxCore", "ChatterBoxTestKit"]),
-    .testTarget(name: "ChatterBoxCloudTests", dependencies: ["ChatterBoxCloud", "ChatterBoxTestKit"]),
-    .testTarget(name: "ChatterBoxModelsTests", dependencies: ["ChatterBoxModels", "ChatterBoxTestKit"]),
-    .testTarget(name: "ChatterBoxStoreTests", dependencies: ["ChatterBoxStore", "ChatterBoxTestKit"]),
+    .target(name: "MockingJayStore", dependencies: ["MockingJayCore", "CSQLite"]),
+    .testTarget(name: "MockingJayCoreTests", dependencies: ["MockingJayCore", "MockingJayTestKit"]),
+    .testTarget(name: "MockingJayCloudTests", dependencies: ["MockingJayCloud", "MockingJayTestKit"]),
+    .testTarget(name: "MockingJayModelsTests", dependencies: ["MockingJayModels", "MockingJayTestKit"]),
+    .testTarget(name: "MockingJayStoreTests", dependencies: ["MockingJayStore", "MockingJayTestKit"]),
 ]
 
 #if os(macOS)
@@ -27,32 +27,32 @@ dependencies += [
     .package(url: "https://github.com/FluidInference/FluidAudio.git", exact: "0.18.8", traits: []),
 ]
 products += [
-    .executable(name: "ChatterBox", targets: ["ChatterBox"]),
+    .executable(name: "MockingJay", targets: ["MockingJay"]),
     .executable(name: "PermissionProbe", targets: ["PermissionProbe"]),
 ]
 targets += [
-    .target(name: "ChatterBoxMac", dependencies: ["ChatterBoxCore"]),
-    .target(name: "ChatterBoxSpeech",
-            dependencies: ["ChatterBoxCore", .product(name: "FluidAudio", package: "FluidAudio")]),
-    .target(name: "ChatterBoxLocal", dependencies: ["ChatterBoxCore", "llama"]),
+    .target(name: "MockingJayMac", dependencies: ["MockingJayCore"]),
+    .target(name: "MockingJaySpeech",
+            dependencies: ["MockingJayCore", .product(name: "FluidAudio", package: "FluidAudio")]),
+    .target(name: "MockingJayLocal", dependencies: ["MockingJayCore", "llama"]),
     .binaryTarget(
         name: "llama",
         url: "https://github.com/ggml-org/llama.cpp/releases/download/b13880/llama-b13880-xcframework.zip",
         checksum: "45b4904a0a7c7b6fa3370121d16a6062772ee563154ee1bf91b79aee3405a44f"),
-    .testTarget(name: "ChatterBoxSpeechTests", dependencies: ["ChatterBoxSpeech"]),
-    .testTarget(name: "ChatterBoxLocalTests", dependencies: ["ChatterBoxLocal"]),
+    .testTarget(name: "MockingJaySpeechTests", dependencies: ["MockingJaySpeech"]),
+    .testTarget(name: "MockingJayLocalTests", dependencies: ["MockingJayLocal"]),
     .executableTarget(
-        name: "ChatterBox",
-        dependencies: ["ChatterBoxCore", "ChatterBoxCloud", "ChatterBoxStore", "ChatterBoxModels", "ChatterBoxMac",
-                       "ChatterBoxSpeech", "ChatterBoxLocal"]),
-    .testTarget(name: "ChatterBoxAppTests", dependencies: ["ChatterBox", "ChatterBoxTestKit"]),
-    .executableTarget(name: "PermissionProbe", dependencies: ["ChatterBoxMac"]),
-    .testTarget(name: "ChatterBoxMacTests", dependencies: ["ChatterBoxMac", "ChatterBoxTestKit"]),
+        name: "MockingJay",
+        dependencies: ["MockingJayCore", "MockingJayCloud", "MockingJayStore", "MockingJayModels", "MockingJayMac",
+                       "MockingJaySpeech", "MockingJayLocal"]),
+    .testTarget(name: "MockingJayAppTests", dependencies: ["MockingJay", "MockingJayTestKit"]),
+    .executableTarget(name: "PermissionProbe", dependencies: ["MockingJayMac"]),
+    .testTarget(name: "MockingJayMacTests", dependencies: ["MockingJayMac", "MockingJayTestKit"]),
 ]
 #endif
 
 let package = Package(
-    name: "ChatterBox",
+    name: "MockingJay",
     platforms: [.macOS(.v15)],
     products: products,
     dependencies: dependencies,

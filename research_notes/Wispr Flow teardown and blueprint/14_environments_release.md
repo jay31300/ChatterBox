@@ -1,4 +1,4 @@
-# Environments, backend and release engineering for ChatterBox
+# Environments, backend and release engineering for MockingJay
 
 Checked 1 January 2027. Nothing was built, signed, deployed or measured. Latency figures are estimates unless stated.
 
@@ -44,7 +44,7 @@ Bundle IDs are placeholders. Choose a reverse-DNS prefix the user controls befor
 | **When** | Day one | Week one | Day one, small | First outside tester | Day one, as the daily driver |
 | **Purpose** | Build and break things | Prove each commit builds and logic passes | Decide whether a model, prompt or setting is better | Real use by others before general release | The app relied on every day |
 | **Runs on** | The user's Mac | GitHub-hosted Linux and macOS | The user's Mac; small subset in CI | Testers' Macs; TestFlight for iPhone | The user's Mac, later the public |
-| **Bundle ID** | `<prefix>.chatterbox.dev` | Dev ID, never installed | Command-line tool, no app identity | Same as production | `<prefix>.chatterbox` |
+| **Bundle ID** | `<prefix>.mockingjay.dev` | Dev ID, never installed | Command-line tool, no app identity | Same as production | `<prefix>.mockingjay` |
 | **Signing** | Apple Development | None or ad hoc | Not relevant | Developer ID, notarised | Developer ID; notarise once shared |
 | **Models** | Local by default; fakes selectable; cloud by switch | Fakes and recorded replies; one small local subset | Every candidate, versions pinned | Same as next production set | Approved set only, with local fallback |
 | **Data** | Synthetic or throwaway; own database | Synthetic fixtures only | Consented recordings kept outside Git; synthetic subset in Git | Tester's device only | User's device only |
@@ -80,7 +80,7 @@ Bundle IDs are placeholders. Choose a reverse-DNS prefix the user controls befor
 
 ### Gaps
 - Golden-set margins cannot be set until the first baseline shows how much results vary between repeat runs.
-- The bundle ID prefix is undecided. Whether "ChatterBox" is free to use as a public product name was not checked.
+- The bundle ID prefix is undecided. Whether "MockingJay" is free to use as a public product name was not checked.
 
 ## 2. How should macOS and iPhone identity, permissions and releases work?
 
@@ -121,7 +121,7 @@ macOS ties a permission grant to the app's code identity, so stable bundle IDs a
 ### Inferences
 - **Recommendation: buy the Apple membership when Stable becomes the daily driver, or when iPhone work starts, whichever is first.** Developer ID gives a Team ID based identity, so a renewed certificate should keep its grants. For week-one prototypes a free Apple Development certificate is enough.
 - Moving Stable from Apple Development to Developer ID costs one round of permission grants. Do it once and early.
-- Watch for the new entitlement. ChatterBox has a fair assistive case, but approval is not assured, so do not design around it. This is another reason to have paid membership.
+- Watch for the new entitlement. MockingJay has a fair assistive case, but approval is not assured, so do not design around it. This is another reason to have paid membership.
 - Once distributing, turn on all three Sparkle checks and keep an encrypted offline copy of the key. With a required signed feed, losing that key delays updates.
 - Notarise through an App Store Connect API key, not an Apple ID password.
 - For iPhone: one App ID for the app, one for the keyboard extension, one shared app group, with `.dev` versions of each. Internal TestFlight is the beta; do not create a third set.
@@ -414,7 +414,7 @@ Test one restore of source, settings and signing keys before the first shared re
 ## 7. What is the threat model for updates, models and providers?
 
 ### Takeaway
-ChatterBox will hold microphone access and broad control of the Mac, so a malicious update is the worst realistic failure. Signed updates, manual publishing and very few dependencies matter more than server security in v1.
+MockingJay will hold microphone access and broad control of the Mac, so a malicious update is the worst realistic failure. Signed updates, manual publishing and very few dependencies matter more than server security in v1.
 
 ### Cited Findings
 - Sparkle verifies an EdDSA signature as well as Apple code signing, and can require a signed feed. A signed feed stops a compromised update server directing users to another location. | Source: [Sparkle documentation](https://sparkle-project.org/documentation/)
@@ -457,15 +457,15 @@ Use one private repository. Put testable Swift logic in a small package, keep th
 ### Inferences
 
 ```text
-ChatterBox/
+MockingJay/
   apps/
     mac/                    Xcode app: menu bar, pill, permissions, insertion
     ios/                    later: app, keyboard extension
   packages/
-    ChatterBoxCore/         Swift: session state, text rules, provider protocols
-    ChatterBoxSpeech/       Swift: Parakeet and Deepgram adapters
-    ChatterBoxCleanup/      Swift: local, Cerebras and Groq adapters
-    ChatterBoxTestKit/      fakes, WAV player, recorded replies
+    MockingJayCore/         Swift: session state, text rules, provider protocols
+    MockingJaySpeech/       Swift: Parakeet and Deepgram adapters
+    MockingJayCleanup/      Swift: local, Cerebras and Groq adapters
+    MockingJayTestKit/      fakes, WAV player, recorded replies
   contracts/
     config.schema.json
     evaluation-case.schema.json
@@ -487,7 +487,7 @@ ChatterBox/
   docs/                     decisions, release checklist, threat model
 ```
 
-- Keep AppKit, AVFoundation and permission code outside `ChatterBoxCore`. This makes logic fast to test and gives iPhone a clean shared base.
+- Keep AppKit, AVFoundation and permission code outside `MockingJayCore`. This makes logic fast to test and gives iPhone a clean shared base.
 - Evaluation must call the same Swift pipeline as the app. TypeScript can score results, but a separate TypeScript copy of prompts or rules would drift.
 - `Dev.xcconfig` and `Stable.xcconfig` hold names, IDs, hotkey default, database folder and log subsystem. They hold no secrets.
 - For the later Worker, `wrangler.jsonc` is enough infrastructure as code: `staging` and `production`, observability settings, bindings and routes. Add Terraform or OpenTofu only when resources span several providers or people.

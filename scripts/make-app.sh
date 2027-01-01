@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds a Swift package product and wraps it as a Mac app in dist/.
 # Usage: scripts/make-app.sh <product> <bundle id> <display name>
-# Example: scripts/make-app.sh PermissionProbe chatterbox.probe "ChatterBox Probe"
+# Example: scripts/make-app.sh PermissionProbe mockingjay.probe "MockingJay Probe"
 # Options, as environment variables:
 #   LSUIELEMENT=1     menu bar app with no Dock icon
 #   APP_VERSION=1.0   version shown in Finder (default 0.1)
@@ -43,7 +43,7 @@ for item in "$bin"/*.bundle; do
   [ -e "$item" ] && cp -R "$item" "$app/Contents/Resources/"
 done
 # The main app reads its model list from here. The probe has no models.
-if [ "$product" = ChatterBox ]; then cp models/catalogue.json "$app/Contents/Resources/catalogue.json"; fi
+if [ "$product" = MockingJay ]; then cp models/catalogue.json "$app/Contents/Resources/catalogue.json"; fi
 for item in "$bin"/*.framework "$bin"/*.dylib; do
   # Only what this product links to, so the probe does not carry the speech libraries.
   if [ -e "$item" ] && otool -L "$bin/$product" | grep -qF "$(basename "$item")"; then

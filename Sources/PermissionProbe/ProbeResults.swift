@@ -1,4 +1,4 @@
-import ChatterBoxMac
+import MockingJayMac
 import Foundation
 
 /// The permissions in force when something was tried. Results are only comparable within one of these.
@@ -122,7 +122,7 @@ struct ProbeResults: Codable {
 /// clipboard contents, no user name and no window titles.
 enum ProbeReport {
     static func markdown(results: ProbeResults, facts: [(String, String)]) -> String {
-        var lines = ["# ChatterBox permission probe", ""]
+        var lines = ["# MockingJay permission probe", ""]
         lines += table(["Fact", "Value"], facts.map { [$0.0, $0.1] })
 
         lines += ["", "## Keys", "", "“Yes” means the key was seen while another app was in front.", ""]

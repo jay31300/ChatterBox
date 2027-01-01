@@ -6,7 +6,7 @@ struct ProbeApp: App {
     @NSApplicationDelegateAdaptor(ProbeDelegate.self) private var delegate
 
     var body: some Scene {
-        Window("ChatterBox permission probe", id: "probe") {
+        Window("MockingJay permission probe", id: "probe") {
             ProbeView(model: delegate.model)
         }
         .defaultSize(width: 820, height: 860)

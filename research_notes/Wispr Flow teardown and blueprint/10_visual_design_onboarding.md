@@ -305,7 +305,7 @@ Borrow behaviour and standards, not identity. Keep hold-to-talk, truthful levels
 
 | Area | Avoid | Our direction |
 |---|---|---|
-| Name | Wispr, Whisper, Flow, "Flow Bar", "Flow Bubble", "How Fast You Flow" | A name unrelated to whispering or flowing. Search Australian, US, UK and EU registers, domains and app stores. "ChatterBox", the repository name, needs its own clearance: it is a common word and probably crowded |
+| Name | Wispr, Whisper, Flow, "Flow Bar", "Flow Bubble", "How Fast You Flow" | A name unrelated to whispering or flowing. Search Australian, US, UK and EU registers, domains and app stores. "MockingJay", the repository name, needs its own clearance: it is a common word and probably crowded |
 | Pill | dark capsule with X, about 10 uneven rounded bars and a tick; white handle that grows | One continuous ribbon or a five-step level block beside a text state; side-anchored by default |
 | Palette | cream, lavender, forest teal and ember orange together | Cool slate neutrals and one cyan signal, below |
 | Type | EB Garamond with Figtree | One family with strong tabular figures, or the system face in-app; a different brand display face |

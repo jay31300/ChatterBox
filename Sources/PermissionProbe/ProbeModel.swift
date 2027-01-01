@@ -1,5 +1,5 @@
 import AppKit
-import ChatterBoxMac
+import MockingJayMac
 import Foundation
 import Observation
 
@@ -199,7 +199,7 @@ final class ProbeModel {
                 notice = "Stopped because you changed app."
                 return
             }
-            let report = await inserter.diagnose(method, text: "ChatterBox test: \(method.title). ")
+            let report = await inserter.diagnose(method, text: "MockingJay test: \(method.title). ")
             results.insertions.append(InsertionResult(
                 setup: .current(), appName: app.localizedName ?? bundleID, bundleID: bundleID,
                 mayControlApp: Permissions.canControl(bundleID: bundleID), method: method, outcome: report.summary))
