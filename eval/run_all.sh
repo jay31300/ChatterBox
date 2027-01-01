@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# MODELS="a b" limits it to some of them.
 # Fetch, run and score every candidate. Models and builds go in $WORK, never in the repository.
 set -euo pipefail
 eval_dir="$(cd "$(dirname "$0")" && pwd)"
@@ -16,19 +17,23 @@ if [ ! -x "$WORK/llama/build/bin/llama-server" ]; then
   cmake --build "$WORK/llama/build" -j "$THREADS" --target llama-server
 fi
 
-python3 "$eval_dir/fetch_models.py" --models-dir "$WORK/models" --source "$SOURCE"
-
 models="gemma-4-e2b-qat gemma-4-e2b-q4km qwen3.5-2b-q8"
-if [ "$SOURCE" = hf ]; then
+[ "$SOURCE" = hf ] && models="$models spokenly-cleanup-1 simplewords-v3"
+models="${MODELS:-$models}"
+fetch="$models"
+case " $models " in *" simplewords-v3 "*) fetch="$fetch qwen3.5-2b-config" ;; esac
+# shellcheck disable=SC2086
+python3 "$eval_dir/fetch_models.py" --models-dir "$WORK/models" --source "$SOURCE" $fetch
+
+case " $models " in *" simplewords-v3 "*)
   if [ ! -f "$WORK/models/simplewords-v3-q8_0.gguf" ]; then
     python3 -m venv "$WORK/venv"
     "$WORK/venv/bin/pip" install -q numpy torch safetensors transformers sentencepiece protobuf gguf
     "$WORK/venv/bin/python" "$eval_dir/convert_simplewords.py" --mlx-dir "$WORK/models/simplewords-mlx" \
       --base-config "$WORK/models/qwen3.5-2b-base/config.json" --llama-src "$WORK/llama/src" \
       --out "$WORK/models/simplewords-v3-q8_0.gguf"
-  fi
-  models="$models spokenly-cleanup-1 simplewords-v3"
-fi
+  fi ;;
+esac
 
 python3 "$eval_dir/run_cleanup.py" --model rules --out "$OUT/rules.jsonl"
 for m in $models; do
