@@ -16,7 +16,7 @@ struct ModelList: Sendable {
         var size: String { ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file) }
     }
 
-    static let runnable: Set<String> = ["parakeet-ultra", "spokenly-cleanup-1-q8_0"]
+    static let runnable: Set<String> = ["parakeet-ultra", "spokenly-cleanup-1-q8_0", "gemma-4-e2b-qat-q4_k_xl"]
 
     let items: [Item]
 
@@ -37,6 +37,7 @@ struct ModelList: Sendable {
     private static let credits = [
         "parakeet-ultra": "Made by Moondream, NVIDIA and FluidInference",
         "spokenly-cleanup-1-q8_0": "Made by Spokenly",
+        "gemma-4-e2b-qat-q4_k_xl": "Made by Google, packaged by Unsloth",
     ]
 }
 

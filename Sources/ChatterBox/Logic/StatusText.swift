@@ -124,6 +124,7 @@ enum ModelNames {
     private static let names = [
         "parakeet-ultra": "Parakeet Ultra",
         "spokenly-cleanup-1-q8_0": "Spokenly Cleanup 1",
+        "gemma-4-e2b-qat-q4_k_xl": "Gemma 4 E2B",
         "deepgram-nova-3-en-au": "Deepgram Nova-3",
         "ollama-gemma4-e2b": "Ollama",
         "cerebras-qwen-3.8-27b": "Cerebras (Qwen 3.8)",

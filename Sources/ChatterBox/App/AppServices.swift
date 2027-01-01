@@ -112,9 +112,10 @@ final class AppServices {
             cleanup: { [installed] choice in
                 switch choice {
                 case .installed(let id):
-                    return installed.location(of: id).map {
-                        LlamaCleanup(id: id, file: $0, version: versions[id] ?? id, format: .cleanup1)
+                    guard let file = installed.location(of: id), let format = PromptFormat.known(for: id) else {
+                        return nil
                     }
+                    return LlamaCleanup(id: id, file: file, version: versions[id] ?? id, format: format)
                 case .ollama(let model):
                     return try? OllamaCleanup(model: model, prompt: cleanupMessages)
                 case .cloud(let host):

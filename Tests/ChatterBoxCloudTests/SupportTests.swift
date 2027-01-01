@@ -53,7 +53,7 @@ private let catalogueURL = URL(filePath: #filePath)
     @Test func shippedCatalogueIsValid() throws {
         let catalogue = try ModelCatalogue.load(from: catalogueURL)
         #expect(catalogue.defaultEntry(for: .speech, cloud: false)?.id == "parakeet-ultra")
-        #expect(catalogue.defaultEntry(for: .cleanup, cloud: false)?.id == "gemma-4-e2b-q4_0")
+        #expect(catalogue.defaultEntry(for: .cleanup, cloud: false)?.id == "gemma-4-e2b-qat-q4_k_xl")
         #expect(catalogue.defaultEntry(for: .speech, cloud: true)?.id == "deepgram-nova-3-en-au")
         #expect(catalogue.defaultEntry(for: .cleanup, cloud: true)?.id == "cerebras-qwen-3.8-27b")
         for host in [OpenAICompatibleCleanup.Host.cerebras, .groq] {
@@ -71,14 +71,14 @@ private let catalogueURL = URL(filePath: #filePath)
             change(&copy.models[index])
             #expect(throws: expected) { try copy.validate() }
         }
-        let cloud = "groq-qwen-3.8-27b", local = "gemma-4-e2b-q4_0", ollama = "ollama-gemma4-e2b"
+        let cloud = "groq-qwen-3.8-27b", local = "gemma-4-e2b-qat-q4_k_xl", ollama = "ollama-gemma4-e2b"
         try check(cloud, .hostContradictsLocation(id: cloud)) { $0.location = .thisMac }
         try check(ollama, .hostContradictsLocation(id: ollama)) { $0.host = "127.0.0.1.example.com" }
         try check(cloud, .severalDefaults(.cleanup)) { $0.status = .default }
         try check(cloud, .badSourceURL(id: cloud)) { $0.sourceURL = "http://example.com" }
         try check(local, .missingDownload(id: local)) { $0.files = nil }
         try check(local, .badFile(id: local, name: "../x")) { $0.files?[0].name = "../x" }
-        try check(local, .badFile(id: local, name: "gemma-4-E2B-it-Q4_0.gguf")) { $0.files?[0].sha256 = "abc" }
+        try check(local, .badFile(id: local, name: "gemma-4-E2B-it-qat-UD-Q4_K_XL.gguf")) { $0.files?[0].sha256 = "abc" }
         try check(local, .emptyField(id: local, field: "licence")) { $0.licence = "" }
         var duplicate = good
         duplicate.models.append(good.models[0])

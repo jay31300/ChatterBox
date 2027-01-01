@@ -125,42 +125,22 @@
       "notes": "language=en-AU. Every request sends mip_opt_out=true. Deepgram asks to be contacted before production use of a regional endpoint."
     },
     {
-      "id": "gemma-4-e2b-q4_0",
+      "id": "gemma-4-e2b-qat-q4_k_xl",
       "purpose": "cleanup",
       "provider": "llamacpp",
-      "model": "gemma-4-E2B-it-Q4_0.gguf",
+      "model": "gemma-4-E2B-it-qat-UD-Q4_K_XL.gguf",
       "host": "in-app",
       "location": "inApp",
       "licence": "Apache-2.0",
-      "sourceURL": "https://huggingface.co/ggml-org/gemma-4-E2B-it-GGUF",
+      "sourceURL": "https://huggingface.co/unsloth/gemma-4-E2B-it-qat-GGUF",
       "status": "default",
-      "notes": "Provisional until the bake-off.",
-      "revision": "2a8538c2e2d4687953a86c422c7c623cfd022880",
+      "notes": "Built from Google's quantisation-aware weights. This exact file was scored on the public test cases.",
+      "revision": "66a399f68ddd113b06dff02fca9523e55465d11d",
       "files": [
         {
-          "name": "gemma-4-E2B-it-Q4_0.gguf",
-          "size": 2841481184,
-          "sha256": "8e30dff3ac4c8434c49a7036fa15564bdbb6044e42bf04550bf1a096ad7e6a52"
-        }
-      ]
-    },
-    {
-      "id": "gemma-4-e2b-qat-q4_0",
-      "purpose": "cleanup",
-      "provider": "llamacpp",
-      "model": "gemma-4-E2B_q4_0-it.gguf",
-      "host": "in-app",
-      "location": "inApp",
-      "licence": "Apache-2.0",
-      "sourceURL": "https://huggingface.co/google/gemma-4-E2B-it-qat-q4_0-gguf",
-      "status": "candidate",
-      "notes": "Google's quantisation-aware build.",
-      "revision": "675cff42a74c774d6cb76f76d8eacb49b48c9b93",
-      "files": [
-        {
-          "name": "gemma-4-E2B_q4_0-it.gguf",
-          "size": 3349516256,
-          "sha256": "fa401b55b07ee70a54c6dae3903c783a6e65064312529ea57175cb5f8dec6634"
+          "name": "gemma-4-E2B-it-qat-UD-Q4_K_XL.gguf",
+          "size": 2620370976,
+          "sha256": "e531007218dfab990486a5de7676a6932d6ea8dea233d1f698d7c21cf8a16889"
         }
       ]
     },
