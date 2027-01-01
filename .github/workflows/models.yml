@@ -43,6 +43,6 @@ jobs:
         shell: bash -eo pipefail {0}
       - name: Clean-up model
         if: always()
-        env: { CB_CLEANUP_MODEL: "${{ github.workspace }}/models/cleanup.gguf" }
+        env: { CB_CLEANUP_MODEL: "${{ github.workspace }}/models/cleanup.gguf", CB_CPU_ONLY: "1" }
         run: swift test --filter ChatterBoxLocalTests 2>&1 | tail -80
         shell: bash -eo pipefail {0}

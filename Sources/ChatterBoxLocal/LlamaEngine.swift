@@ -36,10 +36,10 @@ final class LlamaEngine: @unchecked Sendable {
         llama_log_set({ _, _, _ in }, nil)
     }()
 
-    init(path: String, contextSize: Int = 4_096) throws {
+    init(path: String, contextSize: Int = 4_096, useGPU: Bool = true) throws {
         _ = Self.start
         var modelSettings = llama_model_default_params()
-        modelSettings.n_gpu_layers = -1
+        modelSettings.n_gpu_layers = useGPU ? -1 : 0
         guard let model = llama_model_load_from_file(path, modelSettings) else {
             throw ProviderError.notReady("Clean-up model could not be loaded")
         }
@@ -49,6 +49,8 @@ final class LlamaEngine: @unchecked Sendable {
         settings.n_ubatch = UInt32(Self.batchSize)
         settings.n_threads = 4
         settings.n_threads_batch = 4
+        settings.offload_kqv = useGPU
+        settings.op_offload = useGPU
         // Needed to rewind after a wrong guess on models with sliding-window attention.
         settings.swa_full = true
         guard let context = llama_init_from_model(model, settings), let vocab = llama_model_get_vocab(model) else {

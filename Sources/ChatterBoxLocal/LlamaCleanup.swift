@@ -10,14 +10,16 @@ public actor LlamaCleanup: CleanupProvider {
     private let file: URL
     private let format: PromptFormat
     private let version: String
+    private let useGPU: Bool
     private var engine: LlamaEngine?
     private var loading: Task<LlamaEngine, any Error>?
 
-    public init(id: String, file: URL, version: String, format: PromptFormat) {
+    public init(id: String, file: URL, version: String, format: PromptFormat, useGPU: Bool = true) {
         self.id = id
         self.file = file
         self.version = version
         self.format = format
+        self.useGPU = useGPU
     }
 
     public func health() async -> ProviderHealth {
@@ -62,8 +64,8 @@ public actor LlamaCleanup: CleanupProvider {
         guard FileManager.default.fileExists(atPath: file.path) else {
             throw ProviderError.notReady("Clean-up model not downloaded")
         }
-        let path = file.path
-        let task = Task.detached(priority: .userInitiated) { try LlamaEngine(path: path) }
+        let path = file.path, useGPU = useGPU
+        let task = Task.detached(priority: .userInitiated) { try LlamaEngine(path: path, useGPU: useGPU) }
         loading = task
         defer { loading = nil }
         let loaded = try await task.value

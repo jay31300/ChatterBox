@@ -3,7 +3,7 @@ import Testing
 
 @Test(arguments: [
     ("we should hire her next week", "We should fire her next week."),
-    ("please send the letter to the client", "Please send the latter to the client."),
+    ("we walked past the old house today", "We walked past the old horse today."),
 ])
 func lookalikeWordsAreRejectedAtEveryLevel(source: String, candidate: String) {
     for level in [CleanupLevel.light, .medium] {

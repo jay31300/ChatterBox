@@ -15,11 +15,13 @@ import Testing
 
 /// Runs only where a model file is supplied, for example in the nightly Mac job.
 private let modelPath = ProcessInfo.processInfo.environment["CB_CLEANUP_MODEL"]
+/// Hosted Macs have a virtual graphics chip that is far slower than their processor.
+private let useGPU = ProcessInfo.processInfo.environment["CB_CPU_ONLY"] == nil
 
 @Suite(.enabled(if: modelPath != nil), .serialized) struct LlamaModelTests {
     @Test func cleansDictationEndToEnd() async throws {
         let cleaner = LlamaCleanup(id: "cleanup-1", file: URL(filePath: try #require(modelPath)),
-                                   version: "q8_0", format: .cleanup1)
+                                   version: "q8_0", format: .cleanup1, useGPU: useGPU)
         try await cleaner.prepare()
         #expect(await cleaner.health() == .ready)
         let cases = [
@@ -56,7 +58,7 @@ private let modelPath = ProcessInfo.processInfo.environment["CB_CLEANUP_MODEL"]
     }
 
     @Test func guessingAheadDoesNotChangeTheAnswer() async throws {
-        let engine = try LlamaEngine(path: try #require(modelPath))
+        let engine = try LlamaEngine(path: try #require(modelPath), useGPU: useGPU)
         let text = prompt("um so the meeting is on friday at ten and uh we need to bring the signed contract with us")
         let deadline = ContinuousClock.now + .seconds(120)
         let plain = try await engine.generate(text, stops: [], maxTokens: 80, deadline: deadline, draftTokens: 0) { false }
@@ -68,7 +70,7 @@ private let modelPath = ProcessInfo.processInfo.environment["CB_CLEANUP_MODEL"]
     }
 
     @Test func stopsAtTheDeadline() async throws {
-        let engine = try LlamaEngine(path: try #require(modelPath))
+        let engine = try LlamaEngine(path: try #require(modelPath), useGPU: useGPU)
         await #expect(throws: ProviderError.timedOut) {
             try await engine.generate(prompt("hello there"), stops: [], maxTokens: 50, deadline: .now) { false }
         }
