@@ -14,7 +14,7 @@ public struct ChatMessage: Sendable, Equatable, Codable {
     }
 }
 
-public typealias CleanupPrompt = @Sendable (CleanupRequest) -> [ChatMessage]
+public typealias CleanupMessageBuilder = @Sendable (CleanupRequest) -> [ChatMessage]
 
 /// Clean-up over the OpenAI-style chat completions API, as served by Cerebras and Groq.
 public actor OpenAICompatibleCleanup: CleanupProvider {
@@ -35,11 +35,11 @@ public actor OpenAICompatibleCleanup: CleanupProvider {
     private let host: Host
     private let keys: any KeyProvider
     private let transport: any HTTPTransport
-    private let prompt: CleanupPrompt
+    private let prompt: CleanupMessageBuilder
     private var cachedHealth = ProviderHealth.cold
 
     public init(host: Host, keys: any KeyProvider, transport: any HTTPTransport = URLSessionHTTPTransport(),
-                prompt: @escaping CleanupPrompt) {
+                prompt: @escaping CleanupMessageBuilder) {
         self.id = host.id
         self.host = host
         self.keys = keys

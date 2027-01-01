@@ -12,7 +12,7 @@ public actor OllamaCleanup: CleanupProvider {
     private let address: LoopbackAddress
     private let keepAlive: String
     private let transport: any HTTPTransport
-    private let prompt: CleanupPrompt
+    private let prompt: CleanupMessageBuilder
     private var cachedHealth = ProviderHealth.cold
     /// True once `/api/tags` has shown the model to be installed and local.
     private var verified = false
@@ -21,7 +21,7 @@ public actor OllamaCleanup: CleanupProvider {
     public init(id: String = "ollama-gemma4-e2b", model: String = "gemma4:e2b-it-qat",
                 baseURL: String = "http://127.0.0.1:11434", keepAlive: String = "10m",
                 transport: any HTTPTransport = URLSessionHTTPTransport(bypassProxies: true),
-                prompt: @escaping CleanupPrompt) throws {
+                prompt: @escaping CleanupMessageBuilder) throws {
         self.id = id
         self.model = model
         self.address = try LoopbackAddress(baseURL)

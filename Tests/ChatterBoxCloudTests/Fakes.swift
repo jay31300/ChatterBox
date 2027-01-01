@@ -99,7 +99,7 @@ func request(deadline: Duration = .seconds(5), maxTokens: Int = 200) -> CleanupR
     CleanupRequest(transcript: dictated, maxOutputTokens: maxTokens, deadline: .now + deadline)
 }
 
-let testPrompt: CleanupPrompt = { [ChatMessage(role: .system, content: "tidy"),
+let testPrompt: CleanupMessageBuilder = { [ChatMessage(role: .system, content: "tidy"),
                                    ChatMessage(role: .user, content: $0.transcript)] }
 
 func json(_ request: URLRequest) throws -> [String: Any] {
