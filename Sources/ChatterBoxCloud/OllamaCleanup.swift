@@ -11,6 +11,7 @@ public actor OllamaCleanup: CleanupProvider {
     private let model: String
     private let address: LoopbackAddress
     private let keepAlive: String
+    private let statusLimit: Duration
     private let transport: any HTTPTransport
     private let prompt: CleanupMessageBuilder
     private var cachedHealth = ProviderHealth.cold
@@ -19,13 +20,14 @@ public actor OllamaCleanup: CleanupProvider {
 
     /// Throws `LoopbackError.notLoopback` for any other address.
     public init(id: String = "ollama-gemma4-e2b", model: String = "gemma4:e2b-it-qat",
-                baseURL: String = "http://127.0.0.1:11434", keepAlive: String = "10m",
+                baseURL: String = "http://127.0.0.1:11434", keepAlive: String = "10m", statusLimit: Duration = .seconds(2),
                 transport: any HTTPTransport = URLSessionHTTPTransport(bypassProxies: true),
                 prompt: @escaping CleanupMessageBuilder) throws {
         self.id = id
         self.model = model
         self.address = try LoopbackAddress(baseURL)
         self.keepAlive = keepAlive
+        self.statusLimit = statusLimit
         self.transport = transport
         self.prompt = prompt
     }
@@ -36,7 +38,7 @@ public actor OllamaCleanup: CleanupProvider {
     @discardableResult
     public func refreshHealth() async -> ProviderHealth {
         do {
-            let deadline = ContinuousClock.Instant.now + .seconds(2)
+            let deadline = ContinuousClock.Instant.now + statusLimit
             try await verifyLocal(deadline: deadline)
             let loaded: ModelList = try await get("api/ps", deadline: deadline)
             cachedHealth = loaded.models.contains(where: matches) ? .ready : .cold

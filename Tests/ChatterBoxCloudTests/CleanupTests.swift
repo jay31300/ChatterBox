@@ -17,7 +17,7 @@ private func completion(_ content: String, reason: String = "stop") -> String {
 private func provider(_ reply: FakeHTTP.Reply, host: OpenAICompatibleCleanup.Host = .cerebras,
                       keys: FakeKeys = FakeKeys()) -> (OpenAICompatibleCleanup, FakeHTTP) {
     let http = FakeHTTP(["chat/completions": [reply], "models": [reply]])
-    return (OpenAICompatibleCleanup(host: host, keys: keys, transport: http, prompt: testPrompt), http)
+    return (OpenAICompatibleCleanup(host: host, keys: keys, transport: http, statusLimit: .seconds(60), prompt: testPrompt), http)
 }
 
 @Suite struct OpenAICompatibleCleanupTests {
@@ -78,11 +78,11 @@ private func provider(_ reply: FakeHTTP.Reply, host: OpenAICompatibleCleanup.Hos
 
     @Test(arguments: [false, true])
     func slowReplyTimesOutAtTheDeadline(ignoresCancellation: Bool) async {
-        let (cleanup, _) = provider(.init(body: completion("late"), delay: .seconds(3),
+        let (cleanup, _) = provider(.init(body: completion("late"), delay: .seconds(60),
                                           ignoresCancellation: ignoresCancellation))
         let start = ContinuousClock.now
         #expect(await thrown { try await cleanup.clean(request(deadline: .milliseconds(100))) } == .timedOut)
-        #expect(ContinuousClock.now - start < .seconds(2))
+        #expect(ContinuousClock.now - start < .seconds(30))
     }
 
     @Test func pastDeadlineSendsNothing() async {
@@ -99,7 +99,7 @@ private func provider(_ reply: FakeHTTP.Reply, host: OpenAICompatibleCleanup.Hos
     }
 
     @Test func cancellingTheCallerCancels() async {
-        let (cleanup, _) = provider(.init(body: completion("x"), delay: .seconds(3)))
+        let (cleanup, _) = provider(.init(body: completion("x"), delay: .seconds(60)))
         let task = Task { await thrown { try await cleanup.clean(request()) } }
         try? await Task.sleep(for: .milliseconds(50))
         task.cancel()

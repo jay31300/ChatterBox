@@ -99,12 +99,10 @@ final class AppServices {
         let keys = StoredKeys(secrets: secrets)
         let meter = CloudMeter(
             health: health, spent: { [output] in output.yield(.spent($0, provider: $1)) }, permit: cloud)
-        let engines = folder.appendingPathComponent("Engines", isDirectory: true)
         let versions = Dictionary(catalogue.models.map { ($0.id, $0.revision ?? $0.id) }) { first, _ in first }
         return ProviderBuilders(
             localSpeech: { [installed] id in
-                guard let found = installed.location(of: id),
-                      let folder = try? SpeechModelFolder.linked(to: found, under: engines) else { return nil }
+                guard let folder = installed.location(of: id) else { return nil }
                 // `ModelStore` is the only thing allowed to download.
                 return ParakeetSpeech(directory: folder, allowDownload: { false })
             },

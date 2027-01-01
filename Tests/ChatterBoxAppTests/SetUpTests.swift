@@ -142,23 +142,6 @@ import Testing
         #expect(Set(list.items.map(\.id)) == ModelList.runnable)
         #expect(list.items.allSatisfy { $0.bytes > 1_000_000 && $0.source != nil && $0.credit != nil })
     }
-
-    @Test func theSpeechEngineFindsTheInstalledFolder() throws {
-        let files = FileManager.default
-        let root = files.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        defer { try? files.removeItem(at: root) }
-        let engines = root.appendingPathComponent("Engines")
-        for name in ["first", "second"] {
-            let installed = root.appendingPathComponent("\(name)/parakeet-ultra")
-            try files.createDirectory(at: installed, withIntermediateDirectories: true)
-            try Data(name.utf8).write(to: installed.appendingPathComponent("config.json"))
-            // Twice, because it runs at every launch.
-            _ = try SpeechModelFolder.linked(to: installed, under: engines)
-            let folder = try SpeechModelFolder.linked(to: installed, under: engines)
-            #expect(folder.lastPathComponent == SpeechModelFolder.expectedName)
-            #expect(try Data(contentsOf: folder.appendingPathComponent("config.json")) == Data(name.utf8))
-        }
-    }
 }
 
 @Suite struct ReprocessorTests {

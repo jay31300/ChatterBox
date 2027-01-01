@@ -53,22 +53,3 @@ enum CatalogueFile {
         return FileManager.default.fileExists(atPath: development.path) ? development : nil
     }
 }
-
-/// The speech engine ignores the last part of the path it is given and looks for a folder with its
-/// own name, while `ModelStore` names folders after the model. A link joins the two.
-enum SpeechModelFolder {
-    static let expectedName = "parakeet-ultra-coreml"
-
-    static func linked(to installed: URL, under directory: URL) throws -> URL {
-        guard installed.lastPathComponent != expectedName else { return installed }
-        let files = FileManager.default
-        try files.createDirectory(at: directory, withIntermediateDirectories: true)
-        let link = directory.appendingPathComponent(expectedName, isDirectory: true)
-        let target = try? files.destinationOfSymbolicLink(atPath: link.path)
-        if target != installed.path {
-            if target != nil { try files.removeItem(at: link) }
-            try files.createSymbolicLink(atPath: link.path, withDestinationPath: installed.path)
-        }
-        return link
-    }
-}

@@ -22,7 +22,7 @@ private func server(tags tagBody: String = tags, ps: String = loaded,
 }
 
 private func ollama(_ http: FakeHTTP, model name: String = model) throws -> OllamaCleanup {
-    try OllamaCleanup(model: name, transport: http, prompt: testPrompt)
+    try OllamaCleanup(model: name, statusLimit: .seconds(60), transport: http, prompt: testPrompt)
 }
 
 @Suite struct LoopbackTests {
@@ -142,7 +142,7 @@ private func ollama(_ http: FakeHTTP, model name: String = model) throws -> Olla
     @Test func malformedAndSlowReplies() async throws {
         let malformed = try ollama(server(chat: .init(body: #"{"done":true}"#)))
         #expect(await thrown { try await malformed.clean(request()) } == .badResponse("malformed body"))
-        let slow = try ollama(server(chat: .init(body: chat("x"), delay: .seconds(3))))
+        let slow = try ollama(server(chat: .init(body: chat("x"), delay: .seconds(60))))
         #expect(await thrown { try await slow.clean(request(deadline: .milliseconds(100))) } == .timedOut)
     }
 }

@@ -35,15 +35,18 @@ public actor OpenAICompatibleCleanup: CleanupProvider {
     private let host: Host
     private let keys: any KeyProvider
     private let transport: any HTTPTransport
+    private let statusLimit: Duration
     private let prompt: CleanupMessageBuilder
     private var cachedHealth = ProviderHealth.cold
 
     public init(host: Host, keys: any KeyProvider, transport: any HTTPTransport = URLSessionHTTPTransport(),
+                statusLimit: Duration = .seconds(3),
                 prompt: @escaping CleanupMessageBuilder) {
         self.id = host.id
         self.host = host
         self.keys = keys
         self.transport = transport
+        self.statusLimit = statusLimit
         self.prompt = prompt
     }
 
@@ -52,7 +55,7 @@ public actor OpenAICompatibleCleanup: CleanupProvider {
     /// Lists models, which carries no dictation, to open the connection early and check the key.
     public func prepare() async throws {
         do {
-            let response = try await send(path: "models", body: nil, deadline: .now + .seconds(3))
+            let response = try await send(path: "models", body: nil, deadline: .now + statusLimit)
             if let error = providerError(forStatus: response.status) { throw error }
             cachedHealth = .ready
         } catch {

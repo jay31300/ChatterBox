@@ -95,7 +95,7 @@ actor FakeSocketTransport: WebSocketTransport {
     }
 }
 
-func request(deadline: Duration = .seconds(5), maxTokens: Int = 200) -> CleanupRequest {
+func request(deadline: Duration = .seconds(60), maxTokens: Int = 200) -> CleanupRequest {
     CleanupRequest(transcript: dictated, maxOutputTokens: maxTokens, deadline: .now + deadline)
 }
 

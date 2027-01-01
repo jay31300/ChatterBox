@@ -77,8 +77,8 @@ private let useGPU = ProcessInfo.processInfo.environment["CB_CPU_ONLY"] == nil
         }
 
         let speechFolder = try #require(await store.folder(for: "parakeet-ultra"))
-        let engines = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
-        let speech = ParakeetSpeech(directory: try SpeechModelFolder.linked(to: speechFolder, under: engines)) { false }
+        let scratch = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        let speech = ParakeetSpeech(directory: speechFolder) { false }
         let cleaner = LlamaCleanup(id: "cleanup", file: try #require(await store.file(for: "spokenly-cleanup-1-q8_0")),
                                    version: "q8_0", format: .cleanup1, useGPU: useGPU)
         try await speech.prepare()
@@ -93,7 +93,7 @@ private let useGPU = ProcessInfo.processInfo.environment["CB_CPU_ONLY"] == nil
                                                 count: Int(buffer.frameLength)))
 
         let field = Field()
-        let history = try HistoryStore(directory: engines.appending(path: "History"), secrets: MemorySecrets())
+        let history = try HistoryStore(directory: scratch.appending(path: "History"), secrets: MemorySecrets())
         let controller = DictationController(
             dependencies: .init(audio: WAVMicrophone(samples: samples), inserter: field, store: history,
                                 pipeline: StandardTextPipeline()),

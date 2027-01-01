@@ -15,7 +15,7 @@ public actor ParakeetSpeech: SpeechProvider {
     private var generation = 0
 
     /// - Parameters:
-    ///   - directory: Where the model lives. Nil uses FluidAudio's cache.
+    ///   - directory: The exact folder of an installed model, which is never downloaded to. Nil uses FluidAudio's cache.
     ///   - allowDownload: Checked before any network use, so "Nothing leaves this Mac" also covers downloads.
     public init(directory: URL? = nil, allowDownload: @escaping @Sendable () -> Bool) {
         self.directory = directory
@@ -23,17 +23,26 @@ public actor ParakeetSpeech: SpeechProvider {
     }
 
     public nonisolated func isInstalled() -> Bool {
-        AsrModels.modelsExist(at: modelDirectory, version: .ultra)
+        guard let directory else {
+            return AsrModels.modelsExist(at: AsrModels.defaultCacheDirectory(for: .ultra), version: .ultra)
+        }
+        // FluidAudio's own check looks in a folder it names itself, not the one it is given.
+        return Self.parts.allSatisfy {
+            FileManager.default.fileExists(atPath: directory.appendingPathComponent($0).path)
+        }
     }
 
-    private nonisolated var modelDirectory: URL {
-        directory ?? AsrModels.defaultCacheDirectory(for: .ultra)
-    }
+    private static let parts = [
+        "Preprocessor.mlmodelc", "Encoder.mlmodelc", "Decoder.mlmodelc", "JointDecisionv3.mlmodelc",
+        "parakeet_vocab.json",
+    ]
+
+    private var mayDownload: Bool { directory == nil && allowDownload() }
 
     public func health() async -> ProviderHealth {
         if manager != nil { return .ready }
         // A failed load stays "cold", so the next dictation tries again.
-        return isInstalled() || allowDownload() ? .cold : .unavailable(reason: "Speech model not downloaded")
+        return isInstalled() || mayDownload ? .cold : .unavailable(reason: "Speech model not downloaded")
     }
 
     public func prepare() async throws { _ = try await loadedManager() }
@@ -54,18 +63,23 @@ public actor ParakeetSpeech: SpeechProvider {
     private func loadedManager() async throws -> AsrManager {
         if let manager { return manager }
         if let loading { return try await loading.value }
-        guard isInstalled() || allowDownload() else {
+        guard isInstalled() || mayDownload else {
             throw ProviderError.notReady("Speech model not downloaded")
         }
-        let target = modelDirectory
+        let folder = directory
         let installed = isInstalled()
         // If a load fails, FluidAudio deletes the files and downloads them again by itself. Offline mode
         // is its only switch for that, and it also keeps the files for a proper repair from Settings.
-        ModelHub.offlineMode = installed || !allowDownload()
+        ModelHub.offlineMode = installed || !mayDownload
         let task = Task { () throws -> AsrManager in
-            let models = installed
-                ? try await AsrModels.load(from: target, version: .ultra)
-                : try await AsrModels.downloadAndLoad(to: target, version: .ultra)
+            let cache = AsrModels.defaultCacheDirectory(for: .ultra)
+            let models = if let folder {
+                try AsrModels.loadLocal(from: folder, version: .ultra)
+            } else if installed {
+                try await AsrModels.load(from: cache, version: .ultra)
+            } else {
+                try await AsrModels.downloadAndLoad(to: cache, version: .ultra)
+            }
             let manager = AsrManager(config: .default)
             try await manager.loadModels(models)
             // The first prediction compiles for the Neural Engine, so pay for it now.
