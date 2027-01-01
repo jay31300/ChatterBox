@@ -10,7 +10,7 @@ permissions:
   contents: read
 concurrency:
   group: models-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 jobs:
   real-models:
     runs-on: macos-26
@@ -30,6 +30,7 @@ jobs:
           key: models-1
       - name: Fetch clean-up model
         run: |
+          mkdir -p models
           [ -f models/cleanup.gguf ] || curl -fL --retry 5 -o models/cleanup.gguf https://huggingface.co/spokenly/cleanup-1-gguf/resolve/main/cleanup-1-q8_0.gguf
           echo "66509e0fe1578d2ac4b0773c79a6c83e8d6f218618dfe11e4532beacd999b6e8  models/cleanup.gguf" | shasum -a 256 -c
       - name: Make a spoken recording

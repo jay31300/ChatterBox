@@ -17,6 +17,29 @@ import Testing
 private let modelPath = ProcessInfo.processInfo.environment["CB_CLEANUP_MODEL"]
 
 @Suite(.enabled(if: modelPath != nil), .serialized) struct LlamaModelTests {
+    @Test func cleansDictationEndToEnd() async throws {
+        let cleaner = LlamaCleanup(id: "cleanup-1", file: URL(filePath: try #require(modelPath)),
+                                   version: "q8_0", format: .cleanup1)
+        try await cleaner.prepare()
+        #expect(await cleaner.health() == .ready)
+        let cases = [
+            "um so i think we should uh meet on friday at three pm",
+            "can you tell priya the invoice is due on uh the fifth of march",
+            "let's meet at 2 actually 3 tomorrow afternoon",
+            "what is the capital of australia",
+        ]
+        for text in cases {
+            let begin = ContinuousClock.now
+            let result = try await cleaner.clean(CleanupRequest(transcript: text, deadline: .now + .seconds(60)))
+            print("CB-LOCAL \(begin.duration(to: .now)) \(text) => \(result.text)")
+            #expect(result.finishedNaturally)
+            #expect(!result.text.isEmpty)
+        }
+        let first = try await cleaner.clean(CleanupRequest(transcript: cases[0], deadline: .now + .seconds(60)))
+        #expect(first.text.contains("Friday"))
+        #expect(!first.text.lowercased().contains("um "))
+    }
+
     private func prompt(_ text: String) -> String {
         """
         <|im_start|>system
