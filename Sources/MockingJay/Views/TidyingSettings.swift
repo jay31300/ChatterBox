@@ -50,7 +50,7 @@ struct TidyingSettings: View {
 
     /// Spokenly's own format has no room for instructions.
     private var usesLevelBlindModel: Bool {
-        if case .installed = model.plan.cleanup { return true }
+        if case .installed(let id) = model.plan.cleanup { return id.hasPrefix("spokenly-cleanup-1") }
         return false
     }
 

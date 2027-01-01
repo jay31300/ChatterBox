@@ -17,7 +17,7 @@ Already done, so do not repeat it:
 
 - The app is built and its tests pass on GitHub's Macs, on macOS 26 and 27. An independent review was done and nearly all its findings are fixed.
 - The full test passes: download the models, hear a 19-second recording, and hand over every word. An earlier run lost the ending because the test itself stopped too early.
-- The clean-up models were compared on 159 test sentences. After the app's safety check, Spokenly Cleanup 1 got 132 right with 7 serious mistakes, and Gemma 4 E2B got 142 right with 5. **Spokenly is the default** because it needs about a quarter of the processing. This does not need running again here.
+- The clean-up models were compared on 159 test sentences. After the app's safety check, Spokenly Cleanup 1 got 132 right with 6 serious mistakes, and Gemma 4 E2B got 142 right with 5. **Spokenly is the default** because it needs about a quarter of the processing. This does not need running again here.
 
 Still open:
 

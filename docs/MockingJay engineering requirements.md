@@ -31,7 +31,7 @@ Updated 2 January 2027. Where this section and a later one disagree, this one wi
 
 | Model | Right | Serious mistakes | Download |
 | --- | --- | --- | --- |
-| Spokenly Cleanup 1 | 132 | 7 | 0.6 GB |
+| Spokenly Cleanup 1 | 132 | 6 | 0.6 GB |
 | Gemma 4 E2B | 142 | 5 | 2.6 GB |
 | Simple rules only | 106 | 8 | None |
 

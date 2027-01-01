@@ -115,6 +115,14 @@ import Testing
         #expect(({ stop(&ledger, start + .milliseconds(1_500)) })() == true)
     }
 
+    @Test func anAbandonedStartThatStopsLeavesTheNextStopAlone() {
+        var ledger = StopLedger()
+        ledger.started(at: start)
+        ledger.started(at: start + .seconds(11))
+        #expect(({ stop(&ledger, start + .seconds(11)) })() == false)
+        #expect(({ stop(&ledger, start + .seconds(12)) })() == true)
+    }
+
     @Test func aStopThatNeverCameIsForgotten() {
         var ledger = StopLedger()
         ledger.started(at: start)

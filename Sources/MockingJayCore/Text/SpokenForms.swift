@@ -72,6 +72,11 @@ struct SpokenForms: Sendable {
     private static let pairs = CommonWords.set("id tv pc hr it ai uk us eu pr qa ui ux ip cv gp")
     private static let afterPronoun = CommonWords.set(
         "think am was will have had need want got guess mean know just would can should could did do")
+    /// "option A I don't like" is a label and then the pronoun.
+    private static let labelled = CommonWords.set("""
+    option plan grade type section part group team class block unit level gate room row seat form appendix figure
+    table question answer zone tier version model choice vitamin building platform exhibit schedule
+    """)
     private static let digitWords = [
         "zero": "0", "oh": "0", "one": "1", "two": "2", "three": "3", "four": "4", "five": "5", "six": "6",
         "seven": "7", "eight": "8", "nine": "9",
@@ -110,6 +115,7 @@ struct SpokenForms: Sendable {
                 if joined.hasSuffix("I") && j < s.words.count && Self.afterPronoun.contains(s.words[j].lower) {
                     isOne = false
                 }
+                if joined == "AI" && i > 0 && Self.labelled.contains(s.words[i - 1].lower) { isOne = false }
             }
             if isOne { merge(&s, i..<j, as: joined) }
             i = isOne ? i + 1 : j
@@ -128,6 +134,8 @@ struct SpokenForms: Sendable {
     there back up out over more online live staying stay sign register apply shop read see check go going based
     and or be him at page site website details
     """)
+    private static let sending = CommonWords.set(
+        "send sends sent sending email emails emailed mail mailed forward forwarded reply replied write cc copy")
     private static let joiners = ["dot": ".", "hyphen": "-", "dash": "-", "underscore": "_", "slash": "/"]
 
     private func addresses(_ s: inout Segmented) {
@@ -152,8 +160,12 @@ struct SpokenForms: Sendable {
                 start -= 4
                 spoke = true
             }
+            var hasPath = false
             while end + 1 < s.words.count, s.words[end - 1].after == " ", s.words[end].after == " ",
                   let symbol = Self.joiners[s.words[end].lower] {
+                // "example dot com dash it's cheaper": only a path carries on past the ending.
+                if symbol == "/" { hasPath = true }
+                guard hasPath else { break }
                 var segment = s.words[end + 1].text
                 var next = end + 2
                 if let number = Self.digitWords[segment.lowercased()] {
@@ -228,7 +240,8 @@ struct SpokenForms: Sendable {
         if lenient || compound { return (text, start) }
         // A single plain word needs something before it that says an address is coming.
         let lead = s.words[max(0, start - 4)..<start].map(\.lower)
-        let announced = lead.last.map { ["email", "mail", "cc", "bcc", "contact", "to"].contains($0) } == true
+        let announced = lead.last.map { ["email", "mail", "cc", "bcc", "contact"].contains($0) } == true
+            || lead.last == "to" && lead.contains(where: Self.sending.contains)
             || lead.last == "is" && lead.contains { $0 == "email" || $0 == "address" }
         return announced ? (text, start) : nil
     }

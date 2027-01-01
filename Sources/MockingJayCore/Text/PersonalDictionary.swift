@@ -99,7 +99,7 @@ public struct PersonalDictionary: Sendable {
 
     /// The terms worth sending to a model for this dictation: closest first, then most recent.
     public func relevantTerms(for transcript: String, limit: Int = PersonalDictionary.modelTermLimit,
-                              now: Date = Date()) -> [String] {
+                              now: Date = Date(), closeness: Double = 0.5) -> [String] {
         let words = Segmented(transcript).words.map(\.lower)
         var grams: [Int: [(chars: [Character], key: [Character])]] = [:]
         func windows(_ size: Int) -> [(chars: [Character], key: [Character])] {
@@ -135,7 +135,9 @@ public struct PersonalDictionary: Sendable {
                 }
             }
             // A dictionary can hold private names, so one that sounds like nothing said is not sent at all.
-            guard best >= 0.5 else { continue }
+            // Short names resemble many ordinary words, so a strict caller asks still more of them.
+            let isShort = closeness > 0.5 && entry.term.filter(\.isLetter).count < 5
+            guard best >= (isShort ? max(closeness, 0.85) : closeness) else { continue }
             // Recency only breaks near ties.
             let days = entry.lastUsed.map { max(0, now.timeIntervalSince($0) / 86_400) }
             let recency = days.map { 0.15 / (1 + $0 / 7) } ?? 0

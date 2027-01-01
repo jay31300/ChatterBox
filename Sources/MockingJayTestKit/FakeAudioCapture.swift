@@ -27,6 +27,9 @@ public actor FakeAudioCapture: AudioCapture {
     private var stream: AsyncThrowingStream<AudioChunk, any Error>.Continuation?
     private var pump: Task<Void, Never>?
     private var hangsOnStop = false
+    /// Starts that succeeded and have not been stopped. As in the real microphone, a stop that belongs
+    /// to an earlier start does not end the newer one.
+    private var owedStops = 0
     public private(set) var starts = 0
     public private(set) var stops = 0
     public private(set) var overlappingStarts = 0
@@ -45,6 +48,7 @@ public actor FakeAudioCapture: AudioCapture {
         await simulation.wait(take.startDelay)
         if take.failsToStart { throw Failure() }
         hangsOnStop = take.hangsOnStop
+        owedStops += 1
         let (stream, continuation) = AsyncThrowingStream<AudioChunk, any Error>.makeStream()
         self.stream = continuation
         if !take.isDead { pump = simulation.spawn { await self.deliver(take, to: continuation) } }
@@ -54,6 +58,8 @@ public actor FakeAudioCapture: AudioCapture {
     public func stop() async {
         stops += 1
         stoppedAt.append(simulation.elapsed)
+        owedStops -= 1
+        if owedStops > 0 { return }
         if hangsOnStop { await simulation.hang() }
         pump?.cancel()
         stream?.finish()

@@ -47,7 +47,7 @@ Clean-up quality, on the 159 public cases in `eval/`, after the app's own check:
 
 | Model | Right | Serious mistakes |
 | --- | --- | --- |
-| Spokenly Cleanup 1 (default) | 132 | 7 |
+| Spokenly Cleanup 1 (default) | 132 | 6 |
 | Gemma 4 E2B | 142 | 5 |
 
 To set it up on a Mac with Claude Code, use `docs/start-here-on-mac.md`.

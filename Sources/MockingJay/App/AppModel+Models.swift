@@ -18,7 +18,7 @@ extension AppModel {
         }
         plan = ProviderPlan(ProviderPlan.Inputs(
             settings: settings, preferences: preferences, installedSpeech: ids(.speech),
-            installedCleanup: ids(.cleanup), savedKeys: savedKeys, spend: spend?.level ?? .ok))
+            installedCleanup: ids(.cleanup), savedKeys: savedKeys, spend: spend?.level))
         let usedCloudCleanup = services.cloud.allowsCleanup
         // Before anything else, because this stops cloud requests already under way.
         if services.cloud.update(.init(speech: plan.usesCloudSpeech, cleanup: plan.usesCloudCleanup)) {

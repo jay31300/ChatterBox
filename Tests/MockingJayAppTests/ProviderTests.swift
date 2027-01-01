@@ -223,6 +223,17 @@ private func inputs(
         }
     }
 
+    @Test func theCloudIsToldOnlyOfDictionaryWordsThatWereNearlySaid() async throws {
+        try await Simulation.run { simulation in
+            let base = FakeCleanupProvider(simulation, id: "cerebras", location: .cloud, replies: [.text("ok")])
+            let provider = MeteredCleanup(base: base, host: .cerebras, meter: Bill().meter())
+            _ = try? await provider.clean(CleanupRequest(
+                transcript: "can we move the meeting in paramatta", vocabulary: ["Ketamine", "Parramatta", "Lithium"],
+                deadline: simulation.now + .seconds(1)))
+            #expect(await base.requests.map(\.vocabulary) == [["Parramatta"]])
+        }
+    }
+
     @Test func repeatedFailuresPauseACloudModel() async throws {
         try await Simulation.run { simulation in
             let base = FakeCleanupProvider(

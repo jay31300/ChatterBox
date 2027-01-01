@@ -206,7 +206,8 @@ import Testing
             s.start()
             // Gives up waiting after 10 s. The first start then succeeds at 15 s, during this recording.
             await sim.until(16_000)
-            #expect(await s.audio.stops == 0)
+            // Its one stop is its own, so the microphone's count stays right and this recording goes on.
+            #expect(await s.audio.stops == 1)
             #expect(s.pillSteps.last == "listening")
         }
     }

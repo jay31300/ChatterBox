@@ -15,6 +15,10 @@ public struct OutputGuard: Sendable {
     do does did have has had it its it's there then than just also very really please ok okay yes yeah oh well
     um uh er erm like actually basically literally not no never
     """)
+    /// Small words that carry the sense, so losing one is never a matter of tidying.
+    private static let weighty = CommonWords.set("""
+    half quarter point before after until till unless except only more less fewer under above below
+    """)
     private static let dates = CommonWords.set("""
     monday tuesday wednesday thursday friday saturday sunday january february april june july august september
     october november december
@@ -79,14 +83,25 @@ public struct OutputGuard: Sendable {
         // Length, measured after fillers, repeats and number formats are evened out.
         let before = Double(unitCount(src)), after = Double(unitCount(out))
         if after > before * (medium ? 1.5 : 1.3) + 3 { return .rejected(reason: "too-long") }
-        let floor = src.hasCue ? 0.15 : (medium ? 0.5 : 0.65)
+        // A clear "scratch that" can rightly empty most of a sentence; a stray "actually" cannot.
+        let floor = src.cues.contains { $0.strength == .likely } ? 0.15 : src.hasCue ? 0.35 : (medium ? 0.5 : 0.65)
         if after < (before * floor).rounded(.down) - (src.hasCue ? 0 : 1) { return .rejected(reason: "too-short") }
 
+        if context.appCategory == .code || context.appCategory == .terminal, respelt(src, out) {
+            return .rejected(reason: "spelling-changed")
+        }
         if let reason = addresses(heard, typed) { return .rejected(reason: reason) }
         if let reason = numbers(src, out) { return .rejected(reason: reason) }
         if let reason = negations(src, out) { return .rejected(reason: reason) }
         if let reason = wording(src, out, context: context) { return .rejected(reason: reason) }
         return .accepted
+    }
+
+    /// "color" and "colour" count as one word elsewhere, but in code they are different names.
+    private func respelt(_ src: Analysis, _ out: Analysis) -> Bool {
+        let said = Set(src.words.words.map(\.lower))
+        let forms = Set(said.map { AustralianSpelling.word($0) })
+        return out.words.words.contains { !said.contains($0.lower) && forms.contains(AustralianSpelling.word($0.lower)) }
     }
 
     // MARK: Shape
@@ -267,18 +282,32 @@ public struct OutputGuard: Sendable {
         return words[near].contains { Self.money.contains($0.lower) }
     }
 
+    /// "nine ninety nine a month" is 9.99, or possibly 999, so only 9.99 or the spoken words will do.
+    private func isSpokenPrice(_ item: NumberItem, in a: Analysis) -> Bool {
+        guard item.asPrice != nil else { return false }
+        if isPrice(item, in: a) { return true }
+        let after = a.words.words[item.words.upperBound...].prefix(2).map(\.lower)
+        return ["each", "per"].contains(after.first ?? "")
+            || after.count == 2 && ["a", "an"].contains(after[0])
+                && ["day", "week", "fortnight", "month", "quarter", "year", "seat", "person", "head", "pop"].contains(after[1])
+    }
+
     private func numbers(_ src: Analysis, _ out: Analysis) -> String? {
-        let written = Set(out.numbers.map(\.key))
+        let outKeys = out.numbers.map { item in
+            item.unit.isEmpty && isSpokenPrice(item, in: out) ? item.asPrice ?? item.key : item.key
+        }
+        let written = Set(outKeys)
         let sourceKeys = src.numbers.map { item -> String in
             guard item.unit.isEmpty else { return item.key }
             if let price = item.asPrice, let match = [price + "$", price].first(where: written.contains) { return match }
+            if isSpokenPrice(item, in: src) { return item.asPrice ?? item.key }
             // "the rent is eighteen hundred" may be written with a dollar sign.
             if !written.contains(item.key), written.contains(item.value + "$"), isPrice(item, in: src) {
                 return item.value + "$"
             }
             return item.key
         }
-        let pairs = align(sourceKeys, out.numbers.map(\.key))
+        let pairs = align(sourceKeys, outKeys)
         let keptSource = Set(pairs.map(\.0)), keptOut = Set(pairs.map(\.1))
         for (j, item) in out.numbers.enumerated() where !keptOut.contains(j) && !item.soft {
             return "number-added-or-changed"
@@ -474,7 +503,17 @@ public struct OutputGuard: Sendable {
         let medium = context.level == .medium
         let size = Double(srcTerms.count)
         if unexplained.count > (medium ? max(2, Int(size * 0.2)) : Int(size / 25)) { return "words-added" }
-        if !src.hasCue && lost.count > (medium ? max(3, Int(size * 0.3)) : Int(size / 12)) {
+        // Only words said shortly before a cue can have been taken back by it.
+        lost.removeAll { term in
+            src.cues.contains { cue in
+                let distance = cue.words.lowerBound - term.word
+                return cue.words.contains(term.word) || distance > 0 && distance <= (cue.strength == .likely ? 20 : 8)
+            }
+        }
+        if lost.contains(where: { Self.weighty.contains($0.text) }) { return "words-changed" }
+        // "No wait, we'll meet Friday" may lose its "we'll" too.
+        let spare = (medium ? max(3, Int(size * 0.3)) : Int(size / 12)) + (src.hasCue ? 2 : 0)
+        if lost.count > spare {
             return "words-lost"
         }
         return nil

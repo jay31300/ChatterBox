@@ -125,7 +125,11 @@ struct MeteredCleanup: CleanupProvider {
     func prepare() async throws { try await base.prepare() }
     func unload() async { await base.unload() }
 
-    func clean(_ request: CleanupRequest) async throws -> CleanupResult {
+    func clean(_ full: CleanupRequest) async throws -> CleanupResult {
+        // The dictionary can hold private names, so the cloud is told only of close matches.
+        var request = full
+        request.vocabulary = PersonalDictionary(full.vocabulary.map { DictionaryEntry(term: $0) })
+            .relevantTerms(for: full.transcript, closeness: 0.75)
         let started = ContinuousClock.now
         let prompt = cleanupMessages(for: request).reduce(0) { $0 + $1.content.count }
         guard meter.permit.allowsCleanup else { throw CloudPermit.refusal }

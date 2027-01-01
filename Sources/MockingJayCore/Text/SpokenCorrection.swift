@@ -28,6 +28,8 @@ public struct SpokenCorrection: Sendable {
         var words: Range<Int>
         var kind: Kind
         var unit = ""
+        /// Figures in the number, so that "0412 345 678, sorry, 679" is not cut down to its ending.
+        var size = 0
         var hasMonth = false
     }
 
@@ -61,6 +63,12 @@ public struct SpokenCorrection: Sendable {
     is are was were be being will would can could should might may must has have had does do did isn't aren't
     wasn't weren't won't wouldn't can't works work looks seems sounds suits i i'm i'd i'll we you he she they it
     it's that's more less better worse too also either instead extra other others of
+    """)
+
+    /// Nouns that a number names rather than counts.
+    private static let labels = CommonWords.set("""
+    gate chapter page room number version level flight platform question unit row seat step item table part section
+    episode season bus route line lot bay floor suite apartment stage phase week day task ticket option plan figure
     """)
 
     private struct Change {
@@ -125,7 +133,7 @@ public struct SpokenCorrection: Sendable {
                   noun == nil || (second.words.upperBound < w.count && w[second.words.upperBound] == noun
                                     || w[second.words.upperBound - 1] == noun),
                   clearCue(used, s, from: cueFrom, to: end, second: second),
-                  !doubtfulBefore(first, s, items),
+                  !doubtfulBefore(first, second, s, items),
                   !doubtfulAfter(second, first, s, items)
             else { continue }
             return Change(first: first.words.lowerBound, second: end + repeated)
@@ -157,7 +165,26 @@ public struct SpokenCorrection: Sendable {
         return a.unit == b.unit || a.unit.isEmpty && (b.unit == "am" || b.unit == "pm")
     }
 
-    private static func doubtfulBefore(_ first: Item, _ s: Segmented, _ items: [Item]) -> Bool {
+    /// "I can't meet on Monday, sorry, Tuesday?" is an apology, not a correction.
+    private static func negated(before first: Item, _ s: Segmented) -> Bool {
+        var i = first.words.lowerBound - 1
+        while i >= 0 {
+            if s.words[i].after.contains(where: { ".,;:!?\n".contains($0) }) { return false }
+            let word = s.words[i].lower
+            if word.hasSuffix("n't") || ["not", "never", "cannot", "no", "without"].contains(word) { return true }
+            i -= 1
+        }
+        return false
+    }
+
+    private static func doubtfulBefore(_ first: Item, _ second: Item, _ s: Segmented, _ items: [Item]) -> Bool {
+        if negated(before: first, s) { return true }
+        // A shorter number after a long one may be correcting only its last figures. A time may not:
+        // "at three thirty, or rather four".
+        let isTime = first.size <= 4 && first.words.lowerBound > 0
+            && ["at", "by"].contains(s.words[first.words.lowerBound - 1].lower)
+        if first.kind == .number, first.unit.isEmpty, second.unit.isEmpty, first.size >= 3,
+           second.size < first.size, !isTime { return true }
         var i = first.words.lowerBound - 1
         while i >= 0 && (s.words[i].lower == "the" || s.words[i].lower == "a") { i -= 1 }
         guard i >= 0 else { return false }
@@ -172,6 +199,12 @@ public struct SpokenCorrection: Sendable {
 
     private static func doubtfulAfter(_ second: Item, _ first: Item, _ s: Segmented, _ items: [Item]) -> Bool {
         let next = second.words.upperBound
+        // "a table for 4, make it 7 pm" adds a time and does not replace the 4.
+        let preposition = first.words.lowerBound > 0 ? s.words[first.words.lowerBound - 1].lower : ""
+        if first.kind == .number, first.unit.isEmpty, second.unit == "am" || second.unit == "pm",
+           !["at", "by", "from", "until", "till", "around", "about", "before", "after"].contains(preposition) {
+            return true
+        }
         guard next < s.words.count else { return false }
         let gap = s.words[next - 1].after
         if gap.contains(where: { ".!?;\n".contains($0) }) { return false }
@@ -188,10 +221,13 @@ public struct SpokenCorrection: Sendable {
         if next + 1 < s.words.count && ["is", "are", "was", "were", "will"].contains(s.words[next + 1].lower) {
             return true
         }
-        // "at 3, actually 10 chairs" swaps a time for a count.
-        let preposition = first.words.lowerBound > 0 ? s.words[first.words.lowerBound - 1].lower : ""
-        return ["at", "by", "in"].contains(preposition) && first.unit.isEmpty && first.kind == .number
-            && (word == "people" || word.count > 3 && word.hasSuffix("s"))
+        // "gate 12, sorry 5 minutes late" and "chapter 3, actually 5 chapters" are two different numbers.
+        // "grab 2, actually 3 chairs" is one.
+        let counted = first.words.upperBound < s.words.count && s.words[first.words.upperBound].lower == word
+        let isLabel = ["at", "by", "in"].contains(preposition) || labels.contains(preposition)
+            || s.words[second.words.lowerBound - 1].lower == "sorry"
+        return !counted && isLabel && first.unit.isEmpty && first.kind == .number
+            && (measures.contains(word) || word.count > 3 && word.hasSuffix("s"))
     }
 
     private static func softGap(_ gap: String, allowingSymbol: Bool = false) -> Bool {
@@ -276,7 +312,8 @@ public struct SpokenCorrection: Sendable {
                 && ["no", "this", "that", "the", "which", "each", "every", "another", "any", "some"]
                     .contains(w[range.lowerBound - 1])
             guard plain && !pronoun else { continue }
-            add(Item(words: range, kind: .number, unit: number.unit))
+            add(Item(words: range, kind: .number, unit: number.unit,
+                     size: number.value.filter(\.isNumber).count))
         }
         return items.sorted { $0.words.lowerBound < $1.words.lowerBound }
     }

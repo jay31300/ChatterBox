@@ -252,8 +252,12 @@ public actor DictationController {
         microphoneOwner = id
         do {
             let stream = try await dependencies.audio.start()
-            // Waited too long, and a newer dictation has the microphone now. Leave it alone.
-            guard microphoneOwner == id else { return }
+            // Waited too long, and a newer dictation has the microphone now. Each start still owes one
+            // stop, or the microphone would take the newer dictation's stop for this one and stay on.
+            guard microphoneOwner == id else {
+                await dependencies.audio.stop()
+                return
+            }
             session.micRunning = true
             if session.micShouldStop { stopMicrophone(session) }
             for try await chunk in stream { take(chunk, for: session) }
