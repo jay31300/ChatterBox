@@ -11,11 +11,24 @@ You are helping me get MockingJay, my own voice dictation app, running on this M
 
 Take me through the parts below **one step at a time**. Use plain language, give me one thing to do, and wait for my result. Do anything you can do yourself. I have to make the changes in System Settings and grant permissions.
 
+## Where things stand
+
+Already done, so do not repeat it:
+
+- The app is built and its tests pass on GitHub's Macs, on macOS 26 and 27. An independent review was done and nearly all its findings are fixed.
+- Gemma 4 E2B with the app's wording got 144 of 159 clean-up test sentences right. After the app's safety check, 142 were right, with 5 serious mistakes, mostly spoken corrections left in. The model comparison does not need running again here.
+
+Still open:
+
+- A full test once lost the end of a 19-second recording, probably because the test stopped too early. The **models** run now checks for this.
+- The default clean-up model. Spokenly Cleanup 1 is much smaller, so it should suit an older Mac better. Gemma is the more accurate option if it proves quick enough.
+- Everything that needs a real Mac: speed, microphone, keys, permissions and pasting. That is what this session is for.
+
 ## Part 1: get your bearings (you)
 
 1. Clone the repository if it is not on this Mac, and switch to the branch above. If there is already a copy, check for unsaved changes before you update it.
-2. Read `README.md`, especially "What has been proven", then `docs/agent-rules.md`. The full specification is `docs/MockingJay engineering requirements.md`. Use it for reference.
-3. Look at the newest **mac**, **models** and **eval** runs under Actions for this branch. Tell me in a few lines what passed, what failed, and whether anything says to hold off installing the main app.
+2. Read "Where things stand" below and `docs/agent-rules.md`. Only open the full specification, `docs/MockingJay engineering requirements.md`, when you need a detail.
+3. Check that the newest **mac** and **models** runs under Actions passed for this branch. If **models** failed, tell me before I install the main app.
 4. Check the Mac: macOS version (the exact number matters, such as 27.3), chip, memory, free disk space, and whether Xcode is installed.
 
 ## Part 2: the permission test (me, with your help)
@@ -57,13 +70,13 @@ Time a few of these and keep a simple table: app, what I said, what appeared, ro
 1. A short sentence in Notes.
 2. "Let's meet at two, actually three, tomorrow afternoon." It should keep only three.
 3. Something with names, a date and a dollar amount.
-4. About 20 seconds of speech. **Check the last sentence is there.** An automated test once lost the end of a recording, probably because of the test itself.
+4. About 20 seconds of speech. **Check the last sentence is there.**
 5. An email, a chat app (do not send), a browser text box and a code editor.
 6. A very quick tap of the key, which should do nothing.
 7. Copy some text, dictate, then paste. The copied text should still be on the clipboard.
 8. The internet off, which should still work.
 
-The target is text within about 1.5 seconds of letting go. Nobody has measured it on a real Mac. If it is slow, find out which part is slow before changing anything. Compare the clean-up models in Settings, and clean-up switched off.
+The target is text within about 1.5 seconds of letting go. Nobody has measured it on a real Mac. If it is slow, find out which part is slow before changing anything. Then compare the two clean-up models in Settings, and clean-up switched off, and recommend a default.
 
 ## Part 5: fix what we find
 
@@ -75,6 +88,7 @@ The target is text within about 1.5 seconds of letting go. Nobody has measured i
 
 - Do not merge to `main`, open a pull request, force-push, or change who can see the repository unless I ask.
 - The repository is **public**. Never commit my dictations, recordings, keys, name or anything else personal. The probe report lists app names, so keep it out too.
+- Every commit and pull request shows me as the author. Use my GitHub private (noreply) email, and do not add a line naming Claude as co-author.
 - Follow the clean-room rule in `docs/agent-rules.md`: no code from other dictation apps.
 - Say plainly what is proven and what is a guess.
 
