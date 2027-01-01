@@ -16,12 +16,12 @@ Take me through the parts below **one step at a time**. Use plain language, give
 Already done, so do not repeat it:
 
 - The app is built and its tests pass on GitHub's Macs, on macOS 26 and 27. An independent review was done and nearly all its findings are fixed.
-- Gemma 4 E2B with the app's wording got 144 of 159 clean-up test sentences right. After the app's safety check, 142 were right, with 5 serious mistakes, mostly spoken corrections left in. The model comparison does not need running again here.
+- The full test passes: download the models, hear a 19-second recording, and hand over every word. An earlier run lost the ending because the test itself stopped too early.
+- The clean-up models were compared on 159 test sentences. After the app's safety check, Spokenly Cleanup 1 got 132 right with 7 serious mistakes, and Gemma 4 E2B got 142 right with 5. **Spokenly is the default** because it needs about a quarter of the processing. This does not need running again here.
 
 Still open:
 
-- A full test once lost the end of a 19-second recording, probably because the test stopped too early. The **models** run now checks for this.
-- The default clean-up model. Spokenly Cleanup 1 is much smaller, so it should suit an older Mac better. Gemma is the more accurate option if it proves quick enough.
+- Whether clean-up finishes in time. On GitHub's shared Mac, without its graphics chip, the full test ran out of time and used the simple rules. A real Mac should be much quicker, but nobody has checked.
 - Everything that needs a real Mac: speed, microphone, keys, permissions and pasting. That is what this session is for.
 
 ## Part 1: get your bearings (you)
@@ -76,7 +76,7 @@ Time a few of these and keep a simple table: app, what I said, what appeared, ro
 7. Copy some text, dictate, then paste. The copied text should still be on the clipboard.
 8. The internet off, which should still work.
 
-The target is text within about 1.5 seconds of letting go. Nobody has measured it on a real Mac. If it is slow, find out which part is slow before changing anything. Then compare the two clean-up models in Settings, and clean-up switched off, and recommend a default.
+The target is text within about 1.5 seconds of letting go. Nobody has measured it on a real Mac. If it is slow, find out which part is slow before changing anything. Then compare the two clean-up models in Settings, and clean-up switched off, and say whether Gemma is quick enough to use here.
 
 ## Part 5: fix what we find
 

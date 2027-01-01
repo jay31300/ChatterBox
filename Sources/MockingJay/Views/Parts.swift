@@ -40,6 +40,7 @@ struct ModelRow: View {
                 Spacer()
                 controls
             }
+            if let advice = item.advice { Text(advice).font(.callout) }
             Text("\(item.size) · Licence \(item.licence)\(item.credit.map { " · \($0)" } ?? "")")
                 .font(.callout).foregroundStyle(.secondary)
             if let source = item.source { Link("Where it comes from", destination: source).font(.callout) }

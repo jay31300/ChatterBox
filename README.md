@@ -41,9 +41,14 @@ Not proven on a real Mac yet:
 
 - Speed, the microphone, the dictation key, and pasting into other apps.
 - The permission changes in macOS 27.3. GitHub's Macs are on an earlier version.
-- Which clean-up model is the best default.
+- Whether clean-up finishes within the time limit. In the hosted test it did not, so the app used its simple rules.
 
-One full test lost the end of a 19-second recording. The likely cause is the test stopping too early on a slow machine. It now plays the whole recording and fails if the last words are missing, so check the newest **models** run.
+Clean-up quality, on the 159 public cases in `eval/`, after the app's own check:
+
+| Model | Right | Serious mistakes |
+| --- | --- | --- |
+| Spokenly Cleanup 1 (default) | 132 | 7 |
+| Gemma 4 E2B | 142 | 5 |
 
 To set it up on a Mac with Claude Code, use `docs/start-here-on-mac.md`.
 

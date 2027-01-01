@@ -25,7 +25,7 @@ struct TidyingSettings: View {
             if model.settings.cleanupLevel != .none {
                 Section("On this Mac") {
                     Picker("Use", selection: $model.preferences.localCleanup) {
-                        Text("Best installed model").tag(LocalCleanupChoice.automatic)
+                        Text("Recommended model").tag(LocalCleanupChoice.automatic)
                         ForEach(installed) { Text($0.name).tag(LocalCleanupChoice.installed($0.id)) }
                         Text("Ollama, if you already run it").tag(LocalCleanupChoice.ollama)
                         Text("Simple rules only").tag(LocalCleanupChoice.rulesOnly)

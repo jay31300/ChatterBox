@@ -133,7 +133,7 @@
       "location": "inApp",
       "licence": "Apache-2.0",
       "sourceURL": "https://huggingface.co/unsloth/gemma-4-E2B-it-qat-GGUF",
-      "status": "default",
+      "status": "candidate",
       "notes": "Built from Google's quantisation-aware weights. This exact file was scored on the public test cases.",
       "revision": "66a399f68ddd113b06dff02fca9523e55465d11d",
       "files": [
@@ -153,8 +153,8 @@
       "location": "inApp",
       "licence": "Apache-2.0",
       "sourceURL": "https://huggingface.co/spokenly/cleanup-1-gguf",
-      "status": "candidate",
-      "notes": "Ship the repository's LICENSE and NOTICE with the model. No published accuracy scores.",
+      "status": "default",
+      "notes": "Chosen by the bake-off: nearly as accurate as Gemma for about a quarter of the work.",
       "revision": "79936c95e5c0ea9162ae7a435e64cb3127020e36",
       "files": [
         {

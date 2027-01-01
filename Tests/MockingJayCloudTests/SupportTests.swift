@@ -53,7 +53,7 @@ private let catalogueURL = URL(filePath: #filePath)
     @Test func shippedCatalogueIsValid() throws {
         let catalogue = try ModelCatalogue.load(from: catalogueURL)
         #expect(catalogue.defaultEntry(for: .speech, cloud: false)?.id == "parakeet-ultra")
-        #expect(catalogue.defaultEntry(for: .cleanup, cloud: false)?.id == "gemma-4-e2b-qat-q4_k_xl")
+        #expect(catalogue.defaultEntry(for: .cleanup, cloud: false)?.id == "spokenly-cleanup-1-q8_0")
         #expect(catalogue.defaultEntry(for: .speech, cloud: true)?.id == "deepgram-nova-3-en-au")
         #expect(catalogue.defaultEntry(for: .cleanup, cloud: true)?.id == "cerebras-qwen-3.8-27b")
         for host in [OpenAICompatibleCleanup.Host.cerebras, .groq] {

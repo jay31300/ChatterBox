@@ -12,6 +12,7 @@ struct ModelList: Sendable {
         var licence: String
         var source: URL?
         var credit: String?
+        var advice: String?
 
         var size: String { ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file) }
     }
@@ -21,18 +22,26 @@ struct ModelList: Sendable {
     let items: [Item]
 
     init(_ catalogue: ModelCatalogue) {
-        items = catalogue.models.filter {
+        // The recommended model comes first, in the list and when the app chooses for itself.
+        let ordered = catalogue.models.filter { $0.status == .default } + catalogue.models.filter { $0.status != .default }
+        items = ordered.filter {
             Self.runnable.contains($0.id) && $0.location == .inApp && $0.status != .disabled
         }.map { entry in
             Item(id: entry.id, purpose: entry.purpose, name: ModelNames.name(entry.id),
                  bytes: (entry.files ?? []).reduce(0) { $0 + $1.size }, licence: entry.licence,
-                 source: URL(string: entry.sourceURL), credit: Self.credits[entry.id])
+                 source: URL(string: entry.sourceURL), credit: Self.credits[entry.id],
+                 advice: Self.advice[entry.id])
         }
     }
 
     func items(for purpose: ModelCatalogue.Purpose) -> [Item] { items.filter { $0.purpose == purpose } }
 
     subscript(id: String) -> Item? { items.first { $0.id == id } }
+
+    private static let advice = [
+        "spokenly-cleanup-1-q8_0": "Recommended. Small and quick.",
+        "gemma-4-e2b-qat-q4_k_xl": "More accurate, but slower. Best on a newer Mac.",
+    ]
 
     private static let credits = [
         "parakeet-ultra": "Made by Moondream, NVIDIA and FluidInference",

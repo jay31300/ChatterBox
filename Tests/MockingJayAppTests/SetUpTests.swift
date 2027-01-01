@@ -140,6 +140,7 @@ import Testing
         let file = try #require(CatalogueFile.locate())
         let list = ModelList(try ModelCatalogue.load(from: file))
         #expect(Set(list.items.map(\.id)) == ModelList.runnable)
+        #expect(list.items(for: .cleanup).first?.id == "spokenly-cleanup-1-q8_0")
         #expect(list.items.allSatisfy { $0.bytes > 1_000_000 && $0.source != nil && $0.credit != nil })
     }
 }
