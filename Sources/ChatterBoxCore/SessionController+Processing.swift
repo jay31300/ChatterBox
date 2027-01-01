@@ -176,7 +176,7 @@ extension DictationController {
             guard !alternates.isEmpty else { return fallback }
             primary = alternates.removeFirst()
         }
-        let terms = await relevantTerms(for: text, context: context, by: limit)
+        let terms = await relevantTerms(for: text, context: context, by: min(limit, runtime.now + timing.termLimit * scale(session)))
         guard session.phase == .processing, runtime.now < limit else { return fallback }
         session.timings.cleanupStart = session.milliseconds(at: runtime.now)
         let result = await SessionCleanupRace(
@@ -184,7 +184,7 @@ extension DictationController {
             alternate: alternates.first.map { .init(provider: $0, expectedTime: expectedCleanupTime($0.id)) },
             alternateDelay: timing.alternateDelay * scale(session),
             request: CleanupRequest(
-                transcript: text, vocabulary: terms ?? session.settings.modelVocabulary, appCategory: context.appCategory,
+                transcript: text, vocabulary: terms ?? [], appCategory: context.appCategory,
                 level: context.level, maxOutputTokens: max(128, text.utf8.count / 2 + 64), deadline: limit),
             mayUseAlternate: { [weak self, id = alternates.first?.id] in
                 await self?.gate.permitted.cleanupAlternates.contains { $0.id == id } ?? false
@@ -201,7 +201,7 @@ extension DictationController {
     private func relevantTerms(for text: String, context: TextContext,
                                by limit: ContinuousClock.Instant) async -> [String]? {
         let pipeline = dependencies.pipeline
-        return await runtime.result(by: min(limit, runtime.now + timing.termLimit)) {
+        return await runtime.result(by: limit) {
             Array(pipeline.relevantTerms(for: text, context: context).prefix(DictationSettings.modelVocabularyLimit))
         }
     }

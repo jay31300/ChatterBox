@@ -8,11 +8,18 @@ public struct SpokenCorrection: Sendable {
 
     public func apply(to text: String) -> String {
         var s = Segmented(text)
-        // Most dictations have no cue word, so look for one before reading numbers.
-        guard s.words.contains(where: { Self.cueStarts.contains($0.lower) }) else { return text }
+        apply(&s)
+        return s.text
+    }
+
+    func apply(_ s: inout Segmented) {
+        // A correction needs a cue with words either side in the same sentence, or a restatement.
+        // Check that before reading numbers and dates.
+        guard s.words.indices.dropFirst().dropLast().contains(where: { i in
+            Self.cueStarts.contains(s.words[i].lower) && !s.words[i].after.contains { ".?!\n".contains($0) }
+        }) else { return }
         // Repeats so that "2, actually 3, no wait 4" ends at 4.
         while let change = Self.firstCorrection(in: s) { Self.remove(change, from: &s) }
-        return s.text
     }
 
     private enum Kind { case number, date, weekday, relativeDay, month }
@@ -205,6 +212,8 @@ public struct SpokenCorrection: Sendable {
         }
         func ordinal(at i: Int) -> Int {
             guard i < w.count else { return 0 }
+            // Every ordinal ends in one of these, which spares most words the work below.
+            guard let last = w[i].utf8.last, "dhty".utf8.contains(last) else { return 0 }
             let parts = w[i].split(separator: "-")
             if parts.count <= 2, let last = parts.last, ordinals.contains(String(last)) { return 1 }
             let digits = w[i].prefix { $0.isNumber }

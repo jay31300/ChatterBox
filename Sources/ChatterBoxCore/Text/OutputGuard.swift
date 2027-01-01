@@ -178,7 +178,9 @@ public struct OutputGuard: Sendable {
     }
 
     private func unitCount(_ a: Analysis) -> Int {
-        a.words.words.count - a.numbers.reduce(0) { $0 + $1.words.count - 1 }
+        // Two figures written as one word, "4-18", stand for "4 to 18".
+        let shared = a.numbers.count - Set(a.numbers.map(\.words.lowerBound)).count
+        return a.words.words.count - a.numbers.reduce(0) { $0 + $1.words.count - 1 } + shared * 3
     }
 
     /// True when a cue sits after the lost item and before something that survived to replace it.
@@ -255,7 +257,7 @@ public struct OutputGuard: Sendable {
     }
 
     private static let money = CommonWords.set("""
-    price priced cost costs pay paid paying charge charged rent fee fees budget quote quoted invoice total deposit
+    price priced cost costs pay paid paying charge charged rent fee fees budget quote quoted invoice deposit
     sell sold selling buy bought worth spend spent salary owe owes offer offered
     """)
 

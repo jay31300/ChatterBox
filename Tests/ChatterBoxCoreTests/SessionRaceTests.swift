@@ -313,16 +313,16 @@ import Testing
         }
     }
 
-    @Test func modelsGetAtMost100Terms() async throws {
+    @Test func recogniserGets100TermsAndCleanupOnlyTheOnesThatMatch() async throws {
         try await Simulation.run { sim in
             let speech = sim.speech()
             let cleaner = sim.cleanup("local", .text("Hi."), location: .inApp)
             let s = await SessionScenario(
                 sim, providers: ProviderChoices(localSpeech: speech, cleanup: cleaner),
-                settings: DictationSettings(vocabulary: (0..<250).map { "term\($0)" }))
+                settings: DictationSettings(vocabulary: (0..<250).map { "term\($0)" } + ["Hello"]))
             await s.dictate()
             #expect(await speech.vocabularies.first?.count == 100)
-            #expect(await cleaner.requests.first?.vocabulary.count == 100)
+            #expect(await cleaner.requests.first?.vocabulary == ["Hello"])
         }
     }
 }

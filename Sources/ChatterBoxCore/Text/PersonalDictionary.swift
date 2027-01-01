@@ -50,6 +50,12 @@ public struct PersonalDictionary: Sendable {
     public func apply(to text: String) -> String {
         guard !patterns.isEmpty else { return text }
         var s = Segmented(text)
+        apply(&s)
+        return s.text
+    }
+
+    func apply(_ s: inout Segmented) {
+        guard !patterns.isEmpty else { return }
         var i = 0
         while i < s.words.count {
             guard !s.words[i].isProtected, let match = match(s, at: i) else { i += 1; continue }
@@ -66,7 +72,6 @@ public struct PersonalDictionary: Sendable {
                                     with: [Word(text: term + suffix, after: last.after, isProtected: false)])
             i += 1
         }
-        return s.text
     }
 
     private func match(_ s: Segmented, at i: Int) -> (Pattern, Bool)? {
@@ -129,10 +134,12 @@ public struct PersonalDictionary: Sendable {
                     }
                 }
             }
-            // Recency only breaks near ties and fills spare places.
+            // A dictionary can hold private names, so one that sounds like nothing said is not sent at all.
+            guard best >= 0.5 else { continue }
+            // Recency only breaks near ties.
             let days = entry.lastUsed.map { max(0, now.timeIntervalSince($0) / 86_400) }
             let recency = days.map { 0.15 / (1 + $0 / 7) } ?? 0
-            scored.append((entry.term, (best >= 0.6 ? best : best * 0.3) + recency, order))
+            scored.append((entry.term, best + recency, order))
         }
         scored.sort { $0.score != $1.score ? $0.score > $1.score : $0.order < $1.order }
         return scored.prefix(max(0, limit)).map(\.term)

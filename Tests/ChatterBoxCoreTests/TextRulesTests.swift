@@ -128,14 +128,15 @@ struct TextDictionaryTests {
         entries.append(DictionaryEntry(term: "Recent", lastUsed: now))
         let terms = PersonalDictionary(entries)
             .relevantTerms(for: "catch the train to paramatta and fix cooper netties", now: now)
-        #expect(terms.count == 100)
-        #expect(Set(terms.prefix(2)) == ["Parramatta", "Kubernetes"])
-        #expect(terms[2] == "Recent")
+        // Terms unlike anything said stay private.
+        #expect(Set(terms) == ["Parramatta", "Kubernetes"])
+        let alike = PersonalDictionary((0..<300).map { DictionaryEntry(term: "Parramatta\($0)") })
+        #expect(alike.relevantTerms(for: "catch the train to parramatta", now: now).count == 100)
     }
 
     @Test func relevanceHandlesEmpty() {
         #expect(PersonalDictionary([]).relevantTerms(for: "hello").isEmpty)
-        #expect(dictionary.relevantTerms(for: "", limit: 3).count == 3)
+        #expect(dictionary.relevantTerms(for: "", limit: 3).isEmpty)
         #expect(dictionary.relevantTerms(for: "hello", limit: 0).isEmpty)
     }
 }

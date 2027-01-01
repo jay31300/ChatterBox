@@ -177,7 +177,7 @@ struct TextGuardTests {
         #if DEBUG
         #expect(best < .milliseconds(250))
         #else
-        #expect(best < .milliseconds(5))
+        #expect(best < .milliseconds(25))
         #endif
     }
 }

@@ -24,7 +24,7 @@ struct CloudSettings: View {
             Section("Tidying up") {
                 Toggle("Use a cloud model for tidying", isOn: $model.settings.cloudCleanupEnabled)
                     .disabled(isPrivate || !hasCleanupKey)
-                Hint("Sends the words, never your voice, to a company in the United States. Usually only dictionary words that suit what you said go with them, and never more than 100.")
+                Hint("Sends the words, never your voice, to a company in the United States. Only dictionary words that sound like something you said go with them, and never more than 100.")
                 Picker("Try first", selection: $model.preferences.cloudCleanupHost) {
                     ForEach(CloudCleanupHost.allCases, id: \.self) { Text($0.name).tag($0) }
                 }

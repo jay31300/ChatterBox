@@ -58,8 +58,16 @@ public enum AustralianSpelling {
     public static func convert(_ text: String, category: AppCategory, keeping vocabulary: [String] = []) -> String {
         if category == .code || category == .terminal { return text }
         var s = Segmented(text)
+        convert(&s, keeping: vocabulary)
+        return s.text
+    }
+
+    static func convert(_ s: inout Segmented, keeping vocabulary: [String]) {
         let keep = Set(vocabulary.flatMap { Segmented($0).words.map(\.lower) })
         for i in s.words.indices where !s.words[i].isProtected {
+            // Nearly every word has nothing to change, so rule that out cheaply.
+            let folded = s.words[i].lower
+            if !folded.utf8.contains(45) && words[folded.withoutPossessive] == nil { continue }
             let original = s.words[i].text
             let parts = original.split(separator: "-", omittingEmptySubsequences: false).map(String.init)
             let converted = parts.map { part -> String in
@@ -75,8 +83,8 @@ public enum AustralianSpelling {
                 guard part.isPlainCapitalised, !nameLike else { return part }
                 return replacement.capitalisedFirst + suffix
             }
-            s.words[i].text = converted.joined(separator: "-")
+            let joined = converted.joined(separator: "-")
+            if joined != original { s.words[i].text = joined }
         }
-        return s.text
     }
 }

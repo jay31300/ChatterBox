@@ -9,9 +9,34 @@ struct SpokenForms: Sendable {
     var lenient = false
 
     func written(_ text: String) -> String {
+        // Splitting into words costs far more than this glance.
+        guard Self.mightApply(text) else { return text }
         var s = Segmented(text)
         apply(&s)
         return s.text
+    }
+
+    /// True when there is a one-letter word or "dot".
+    private static func mightApply(_ text: String) -> Bool {
+        var length = 0
+        var word: (UInt8, UInt8, UInt8) = (0, 0, 0)
+        // Initials start with a capital; the other forms need "m", "w" or "dot".
+        func triggers() -> Bool {
+            if length == 3 { return word == (100, 111, 116) }
+            return length == 1 && (single >= 65 && single <= 90 || single == 109 || single == 119)
+        }
+        var single: UInt8 = 0
+        for byte in text.utf8 {
+            if (byte | 32) >= 97 && (byte | 32) <= 122 || byte >= 48 && byte <= 57 || byte >= 128 || byte == 39 {
+                if length == 0 { single = byte }
+                if length < 3 { word = (word.1, word.2, byte | 32) }
+                length += 1
+                continue
+            }
+            if triggers() { return true }
+            length = 0
+        }
+        return triggers()
     }
 
     func apply(_ s: inout Segmented) {
@@ -147,7 +172,10 @@ struct SpokenForms: Sendable {
                 start = mailbox.start
                 spoke = true
             }
-            if spoke { merge(&s, start..<end, as: text, isProtected: true) }
+            // "kim at example.org" may or may not be a mailbox, and half an address is worse than none.
+            let unsure = start == i && i >= 2 && s.words[i - 1].lower == "at"
+                && !Self.notMailboxes.contains(s.words[i - 2].lower)
+            if spoke && !unsure { merge(&s, start..<end, as: text, isProtected: true) }
             i = start + 1
         }
     }

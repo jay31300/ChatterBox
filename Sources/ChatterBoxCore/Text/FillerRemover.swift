@@ -26,7 +26,8 @@ public struct FillerRemover: Sendable {
         var i = 0
         while i < s.words.count {
             var removed = false
-            for length in [3, 2] where i + 2 * length <= s.words.count {
+            for length in [3, 2] where i + 2 * length <= s.words.count
+                && s.words[i].lower == s.words[i + length].lower {
                 let first = s.words[i..<(i + length)].map(\.lower)
                 guard first == s.words[(i + length)..<(i + 2 * length)].map(\.lower),
                       first.contains(where: Self.negations.contains), Set(first).count > 1,

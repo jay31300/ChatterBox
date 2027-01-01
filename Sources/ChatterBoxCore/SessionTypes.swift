@@ -106,7 +106,7 @@ public struct SessionTiming: Sendable, Equatable {
     /// Longest wait for the microphone to be handed over from the previous dictation.
     public var microphoneHandover: Duration = .seconds(10)
     /// Longest spent picking dictionary terms before settling for the first 100.
-    public var termLimit: Duration = .milliseconds(50)
+    public var termLimit: Duration = .milliseconds(100)
     /// Longest wait for a history write before carrying on without it.
     public var storeLimit: Duration = .milliseconds(200)
     /// Well past the 8 s after which a tracked paste gives up by itself.
