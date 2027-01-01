@@ -30,6 +30,23 @@ LSUIELEMENT=1 scripts/make-app.sh MockingJay mockingjay.app "MockingJay"
 
 The apps appear in `dist/`. Drag them to Applications before opening them.
 
+## What has been proven
+
+Checked on GitHub's Macs:
+
+- It builds and its tests pass on macOS 26 and 27, and both apps open and stay running.
+- The app downloads its own models, recognises a recorded voice, saves encrypted history and hands over the text. That test uses a recording and a stand-in for the text field.
+
+Not proven on a real Mac yet:
+
+- Speed, the microphone, the dictation key, and pasting into other apps.
+- The permission changes in macOS 27.3. GitHub's Macs are on an earlier version.
+- Which clean-up model is the best default.
+
+One full test lost the end of a 19-second recording. The likely cause is the test stopping too early on a slow machine. It now plays the whole recording and fails if the last words are missing, so check the newest **models** run.
+
+To set it up on a Mac with Claude Code, use `docs/start-here-on-mac.md`.
+
 ## Where things are
 
 | Folder | What it holds |
