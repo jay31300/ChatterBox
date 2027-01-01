@@ -21,8 +21,10 @@ jobs:
       - run: sw_vers; xcodebuild -version; swift --version; say -v '?' | grep en_AU || true
       - run: swift build --build-tests 2>&1 | tail -150
         shell: bash -eo pipefail {0}
-      - run: swift test --skip-build 2>&1 | tail -150
-        shell: bash -eo pipefail {0}
+      - run: |
+          status=0; swift test --skip-build > test.log 2>&1 || status=$?
+          grep -E "✘|Test run with|error:" test.log || tail -50 test.log
+          exit $status
   apps:
     runs-on: macos-26
     timeout-minutes: 40
