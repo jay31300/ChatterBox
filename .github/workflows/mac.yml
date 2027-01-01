@@ -2,17 +2,24 @@ name: mac
 on:
   push:
     branches: ["claude/**", main]
+  workflow_dispatch:
 permissions:
   contents: read
 concurrency:
   group: mac-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  toolchain:
-    runs-on: xcode-27
-    timeout-minutes: 15
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-26, xcode-27]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     steps:
-      - run: |
-          sw_vers; uname -m; xcodebuild -version; swift --version
-          ls /Applications | grep -i xcode
-          say -v '?' | grep en_AU || true
+      - uses: actions/checkout@v4
+      - run: sw_vers; xcodebuild -version; swift --version; say -v '?' | grep en_AU || true
+      - run: swift build --build-tests 2>&1 | tail -150
+        shell: bash -eo pipefail {0}
+      - run: swift test --skip-build 2>&1 | tail -150
+        shell: bash -eo pipefail {0}
