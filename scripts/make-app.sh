@@ -42,6 +42,8 @@ cp "$bin/$product" "$app/Contents/MacOS/$product"
 for item in "$bin"/*.bundle; do
   [ -e "$item" ] && cp -R "$item" "$app/Contents/Resources/"
 done
+# The main app reads its model list from here. The probe has no models.
+if [ "$product" = ChatterBox ]; then cp models/catalogue.json "$app/Contents/Resources/catalogue.json"; fi
 for item in "$bin"/*.framework "$bin"/*.dylib; do
   # Only what this product links to, so the probe does not carry the speech libraries.
   if [ -e "$item" ] && otool -L "$bin/$product" | grep -qF "$(basename "$item")"; then

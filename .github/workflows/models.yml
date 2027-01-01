@@ -4,7 +4,7 @@ name: models
 on:
   push:
     branches: ["claude/**", main]
-    paths: ["Sources/ChatterBoxSpeech/**", "Sources/ChatterBoxLocal/**", "Tests/ChatterBoxSpeechTests/**", "Tests/ChatterBoxLocalTests/**", ".github/workflows/models.yml", "Package.swift"]
+    paths: ["Sources/ChatterBoxSpeech/**", "Sources/ChatterBoxLocal/**", "Tests/ChatterBoxSpeechTests/**", "Tests/ChatterBoxLocalTests/**", ".github/workflows/models.yml", "Sources/ChatterBoxModels/**", "Tests/ChatterBoxAppTests/RealModelsTests.swift", "Package.swift"]
   workflow_dispatch:
 permissions:
   contents: read
@@ -14,7 +14,7 @@ concurrency:
 jobs:
   real-models:
     runs-on: macos-26
-    timeout-minutes: 40
+    timeout-minutes: 60
     env:
       CB_SPEECH_TEXT: >-
         Hi Priya, thanks for sending the quote through on Tuesday. The team in Parramatta can start on the fourteenth of March,
@@ -45,4 +45,9 @@ jobs:
         if: always()
         env: { CB_CLEANUP_MODEL: "${{ github.workspace }}/models/cleanup.gguf", CB_CPU_ONLY: "1" }
         run: swift test -c release -Xswiftc -enable-testing --filter ChatterBoxLocalTests 2>&1 | tail -80
+        shell: bash -eo pipefail {0}
+      - name: Download, speak, tidy and save, all through the app's own code
+        if: always()
+        env: { CB_SPEECH_WAV: "${{ github.workspace }}/speech.wav", CB_MODEL_FOLDER: "${{ github.workspace }}/store", CB_CPU_ONLY: "1" }
+        run: swift test -c release -Xswiftc -enable-testing --filter RealModelsTests 2>&1 | tail -80
         shell: bash -eo pipefail {0}

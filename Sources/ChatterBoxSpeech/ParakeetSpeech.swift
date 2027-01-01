@@ -56,6 +56,9 @@ public actor ParakeetSpeech: SpeechProvider {
         }
         let target = modelDirectory
         let installed = isInstalled()
+        // If a load fails, FluidAudio deletes the files and downloads them again by itself. Offline mode
+        // is its only switch for that, and it also keeps the files for a proper repair from Settings.
+        ModelHub.offlineMode = installed || !allowDownload()
         let task = Task { () throws -> AsrManager in
             let models = installed
                 ? try await AsrModels.load(from: target, version: .ultra)
