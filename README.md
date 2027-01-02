@@ -39,6 +39,7 @@ Checked on GitHub's Macs:
 
 Not proven on a real Mac yet:
 
+- Learning from corrections in other apps. Its rules are tested, but reading a field after you edit it needs permissions that GitHub's Macs do not have.
 - Speed, the microphone, the dictation key, and pasting into other apps.
 - The permission changes in macOS 27.3. GitHub's Macs are on an earlier version.
 - Whether clean-up finishes within the time limit. In the hosted test it did not, so the app used its simple rules.

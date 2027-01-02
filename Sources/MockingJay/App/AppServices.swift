@@ -40,6 +40,7 @@ final class AppServices {
     let context = AppContext()
     let microphone: MicrophoneCapture
     let inserter: PasteInserter
+    let corrections = CorrectionWatcher()
     let panel: PillPanel
     let controller: DictationController
     let driver: GestureDriver

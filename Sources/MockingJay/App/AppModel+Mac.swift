@@ -12,11 +12,17 @@ extension AppModel {
             [weak self] in self?.finishRecording()
         }
         notices.on(NSWorkspace.didWakeNotification, in: workspace) { [weak self] in self?.wokeUp() }
-        notices.on(NSWorkspace.didActivateApplicationNotification, in: workspace) { [weak self] in self?.movedAway() }
+        notices.on(NSWorkspace.didActivateApplicationNotification, in: workspace) { [weak self] in
+            self?.movedAway()
+            self?.services.corrections.noteEditEnded()
+        }
         clickMonitor = NSEvent.addGlobalMonitorForEvents(
             matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]
         ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.movedAway() }
+            MainActor.assumeIsolated {
+                self?.movedAway()
+                self?.services.corrections.noteClick()
+            }
         }
         watchMemory()
     }
