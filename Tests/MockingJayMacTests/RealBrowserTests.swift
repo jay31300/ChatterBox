@@ -45,19 +45,31 @@ extension RealApps {
             defer { try? FileManager.default.removeItem(at: folder) }
             let file = folder.appending(path: "page.html")
             try Data(Self.page(field).utf8).write(to: file)
-            let configuration = NSWorkspace.OpenConfiguration()
+            // Started directly, because asking macOS to open Chrome never returns on GitHub's Macs.
+            let chrome = Process()
+            var safari: NSRunningApplication?
             if browser == "com.google.Chrome" {
-                configuration.createsNewApplicationInstance = true
-                configuration.arguments = [
-                    "--no-first-run", "--no-default-browser-check", "--user-data-dir=\(folder.path)/profile", file.path,
+                chrome.executableURL = place.appending(path: "Contents/MacOS/Google Chrome")
+                chrome.arguments = [
+                    "--no-first-run", "--no-default-browser-check", "--user-data-dir=\(folder.path)/profile",
+                    "--use-mock-keychain", file.absoluteString,
                 ]
+                chrome.standardError = FileHandle.nullDevice
+                try chrome.run()
+            } else {
+                safari = try await NSWorkspace.shared.open(
+                    [file], withApplicationAt: place, configuration: NSWorkspace.OpenConfiguration())
             }
-            let app = browser == "com.google.Chrome"
-                ? try await NSWorkspace.shared.openApplication(at: place, configuration: configuration)
-                : try await NSWorkspace.shared.open([file], withApplicationAt: place, configuration: configuration)
-            defer { app.forceTerminate() }
+            defer {
+                safari?.forceTerminate()
+                if chrome.isRunning { chrome.terminate() }
+            }
+            let pid = safari?.processIdentifier ?? chrome.processIdentifier
+            if safari == nil {
+                try await Task.sleep(for: .seconds(3))
+                NSRunningApplication(processIdentifier: pid)?.activate()
+            }
 
-            let pid = app.processIdentifier
             var focus: FocusReading?
             for _ in 0..<150 {
                 focus = await AXBridge.readFocus(processID: pid)

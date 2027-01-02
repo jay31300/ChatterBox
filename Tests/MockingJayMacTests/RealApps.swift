@@ -9,14 +9,20 @@ import Testing
 enum Evidence {
     /// Printed at once. Otherwise a test that hangs takes its last words with it.
     static func note(_ words: String) {
-        print("CB-FIELD \(words)")
-        fflush(stdout)
+        let line = "CB-FIELD \(words)\n"
+        // The test runner holds back what is printed until the end, so GitHub follows a file instead.
+        guard let path = ProcessInfo.processInfo.environment["CB_NOTES"],
+              let file = FileHandle(forWritingAtPath: path) else { return print(line, terminator: "") }
+        file.seekToEndOfFile()
+        file.write(Data(line.utf8))
+        try? file.close()
     }
 
     /// What the app's main thread is waiting for, and a small picture of the screen as base64.
     static func show(_ processID: pid_t) async {
         let folder = FileManager.default.temporaryDirectory.path
         await run("/bin/sh", ["-c", """
+            [ -n "$CB_NOTES" ] && exec >> "$CB_NOTES"
             sample \(processID) 1 -file \(folder)/app.txt > /dev/null 2>&1
             sed -n '/Call graph/,/Thread_/p' \(folder)/app.txt | head -5
             grep -m 60 -A 60 'com.apple.main-thread' \(folder)/app.txt | cut -c1-180 | head -60 | sed 's/^/CB-SAMPLE /'

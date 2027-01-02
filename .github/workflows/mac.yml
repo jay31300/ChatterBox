@@ -34,7 +34,8 @@ jobs:
           ( sleep 420; for p in $(pgrep -f "swiftpm-testing|xctest"); do
               sample $p 1 -file stuck.txt > /dev/null 2>&1; grep -m 1 -A 70 com.apple.main-thread stuck.txt | cut -c1-180
             done ) &
-          trap 'kill %1' EXIT
+          export CB_NOTES=$PWD/notes.txt; : > $CB_NOTES; tail -f $CB_NOTES &
+          trap 'sleep 1; kill %1 %2' EXIT
           swift test --skip-build --filter RealApps 2>&1 | grep --line-buffered -E "✘|✔|CB-|error:|[Ff]atal|[Ss]ignal"
           exit ${PIPESTATUS[0]}
         shell: bash {0}
