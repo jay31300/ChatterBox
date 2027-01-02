@@ -32,7 +32,8 @@ fail() {
 }
 
 plist_value() { plutil -extract "$2" raw -o - "$1/Contents/Info.plist" 2>/dev/null; }
-is_running() { pgrep -f "^$app/Contents/MacOS/" >/dev/null; }
+# -a counts the processes that started this one, which pgrep otherwise leaves out. The app is one of them.
+is_running() { pgrep -a -f "^$app/Contents/MacOS/" >/dev/null; }
 requirement() { codesign -d -r- "$1" 2>/dev/null | sed -n 's/^\(# \)\{0,1\}designated => //p'; }
 
 get_code() {
