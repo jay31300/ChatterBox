@@ -143,7 +143,7 @@ Version 1 is done when every “must” below passes on a real Mac.
 | ID | Requirement | Passes when |
 | --- | --- | --- |
 | F-21 | Snippets: a spoken phrase expands to saved text | Exact phrase matches only |
-| F-22 | Style by app type: email, work chat, personal, AI and code | Changes capitals, punctuation and spacing, never wording |
+| F-22 | Style by app type: email, work chat, personal, AI and code | Changes capitals, punctuation and spacing, never wording. Email starts formal, chats start casual and the rest stay as tidied. Code and terminals are never restyled. With tidying off, no style applies |
 | F-23 | Learn from corrections | Suggests a dictionary word after an edit and asks before saving |
 | F-24 | Edit selected text by voice, on a separate key | The original can be restored in one step |
 | F-25 | Use names visible near the cursor | Off by default; a receipt shows exactly which terms were used |
@@ -427,6 +427,7 @@ MockingJay holds the most sensitive permission on a Mac, so it stores little, se
 | Spoken or on-screen text that tries to instruct the model | The clean-up model has no tools, its input is marked as data, and its output is checked |
 | A tampered model file | Pinned versions and checksums; downloads only from named sources |
 | Another program using the local model server | Bind to this Mac only; prefer a model running inside the app |
+| Asking the browser which site is open, for app styles | Read on the Mac at the moment of insertion, matched against a fixed list of hosts, then dropped. Never stored, logged or sent. Can be switched off |
 | A malicious update | Signed and notarised builds, signed update feed, keys kept out of the repository |
 | Lost or stolen Mac | FileVault check at set-up, encrypted database, delete-everything button |
 

@@ -39,6 +39,7 @@ Checked on GitHub's Macs:
 
 Not proven on a real Mac yet:
 
+- Recognising Gmail and other websites in a browser for app styles. The rules are tested, but not with a real browser.
 - Speed, the microphone, the dictation key, and pasting into other apps.
 - The permission changes in macOS 27.3. GitHub's Macs are on an earlier version.
 - Whether clean-up finishes within the time limit. In the hosted test it did not, so the app used its simple rules.

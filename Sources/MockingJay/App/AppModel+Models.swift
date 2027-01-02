@@ -25,6 +25,8 @@ extension AppModel {
             stopCloudRetries(usedCloudCleanup: usedCloudCleanup)
         }
         services.inserter.fitting = settings.cleanupLevel == .none ? .spacingOnly : .full
+        services.inserter.styles = preferences.styles
+        services.inserter.recognisesSites = preferences.recognisesSites
         let retired = registry.adopt(plan)
         let choices = registry.choices
         let told = DictationSettings(settings, plan: plan, vocabulary: terms.map(\.term))

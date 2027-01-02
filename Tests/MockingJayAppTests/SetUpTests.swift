@@ -126,11 +126,12 @@ import Testing
 
 @Suite struct PreferencesTests {
     @Test func oneBadValueDoesNotLoseTheRest() throws {
-        let data = Data(#"{"playsSounds":false,"pillDock":"ceiling","localCleanup":{"installed":{"_0":"tidy"}}}"#.utf8)
+        let data = Data(#"{"playsSounds":false,"pillDock":"ceiling","styles":7,"localCleanup":{"installed":{"_0":"tidy"}}}"#.utf8)
         let read = try JSONDecoder().decode(AppPreferences.self, from: data)
         #expect(!read.playsSounds)
         #expect(read.pillDock == .bottom)
         #expect(read.localCleanup == .installed("tidy"))
+        #expect(read.styles == AppStyles())
         #expect(try JSONDecoder().decode(AppPreferences.self, from: JSONEncoder().encode(read)) == read)
     }
 }
