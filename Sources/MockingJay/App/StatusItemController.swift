@@ -86,6 +86,10 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     }
 
     private func addDictationActions(to menu: NSMenu) {
+        if model.isAsking, let word = model.suggestions.first {
+            menu.addItem(ActionItem("Add “\(word.term)” to Dictionary") { [model] in model.answerSuggestion(true) })
+            menu.addItem(ActionItem("Don’t Add “\(word.term)”") { [model] in model.answerSuggestion(false) })
+        }
         for (title, intent) in pillActions {
             menu.addItem(ActionItem(title) { [model] in model.perform(intent) })
         }

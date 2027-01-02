@@ -65,6 +65,8 @@ public final class PasteInserter: TextInserter {
     /// Set to `.spacingOnly` when clean-up is off, so that no word is changed.
     public var fitting = CursorFitting.full
     public var timing = Timing()
+    /// Told about every change we make to a field, so that it is not taken for the user's own.
+    public var onFieldChange: (@MainActor (FieldChange) -> Void)?
 
     private let context: AppContext
     private let pasteboard: NSPasteboard
@@ -102,6 +104,7 @@ public final class PasteInserter: TextInserter {
         let target = current ?? expected
         let fitted = await fit(text, in: target)
         last = nil
+        onFieldChange?(.starting)
 
         var method = overrides.method(for: target.bundleID, control: control)
         var report = await attempt(method, fitted, in: target)
@@ -114,7 +117,10 @@ public final class PasteInserter: TextInserter {
         guard report.wasSent else {
             return refuse(Self.refusal(for: report.problem), text)
         }
-        if report.isConfirmed { return .confirmed }
+        if report.isConfirmed {
+            reportInsertion()
+            return .confirmed
+        }
         // A paste leaves its text on the clipboard by itself when nothing read it.
         if !method.usesClipboard { copyToClipboard(fitted) }
         return .unconfirmed
@@ -128,11 +134,13 @@ public final class PasteInserter: TextInserter {
             text, category: last.target.category,
             around: await textAround(last.target, skipping: last.text.utf16.count, limit: 0.1),
             hadSpaceAdded: last.hadSpaceAdded, fitting: fitting)
+        onFieldChange?(.starting)
         guard await undo(last) else { return giveUpSwap(text) }
         self.last = nil
         let report = await attempt(last.method, fitted, in: last.target)
         self.last?.hadSpaceAdded = CursorFitPlan.addsSpace(fitted, to: text)
         if !report.wasSent { copyToClipboard(text) }
+        if report.isConfirmed { reportInsertion() }
         return report.isConfirmed
     }
 
@@ -180,6 +188,11 @@ public final class PasteInserter: TextInserter {
             report.fieldChanged = Self.changed(before, await position(in: target))
         }
         return report
+    }
+
+    private func reportInsertion() {
+        guard let last else { return }
+        onFieldChange?(.inserted(InsertedText(text: last.text, target: last.target, before: last.before)))
     }
 
     // MARK: Fitting to the cursor

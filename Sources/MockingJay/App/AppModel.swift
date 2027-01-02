@@ -47,6 +47,9 @@ final class AppModel {
     var skippedRows = 0
     /// Goes up whenever history changes, so an open history window knows to read it again.
     var historyVersion = 0
+    /// Corrected words waiting for a yes or no. The first is on the pill when `isAsking`.
+    var suggestions: [LearnedWord] = []
+    var isAsking = false
     /// One sentence for the settings window, such as a change that could not be saved.
     var notice: String?
 
@@ -64,6 +67,9 @@ final class AppModel {
     @ObservationIgnored var shown = PillDisplay.hidden
     /// Shown instead of the session's state until that next changes.
     @ObservationIgnored var standIn: PillDisplay?
+    @ObservationIgnored var asking: Task<Void, Never>?
+    /// Answered or ignored since MockingJay opened, so that one correction never asks twice.
+    @ObservationIgnored var asked: Set<LearnedWord> = []
     /// Whether there is text to paste again, even when history is not being kept.
     @ObservationIgnored var sessionHasResult = false
     @ObservationIgnored var applying: Task<Void, Never>?
@@ -77,6 +83,7 @@ final class AppModel {
         self.services = services
         registry = ProviderRegistry(builders: services.makeBuilders())
         services.panel.dock = savedPreferences.pillDock
+        services.corrections.isOn = savedPreferences.suggestsWords
     }
 
     /// Changing either of these takes effect at once.
@@ -102,6 +109,7 @@ final class AppModel {
             savedPreferences = newValue
             newValue.save()
             services.panel.dock = newValue.pillDock
+            if newValue.suggestsWords != old.suggestsWords { setSuggesting(newValue.suggestsWords) }
             if newValue.microphoneUID != old.microphoneUID {
                 Task { await services.microphone.setPreferredDevice(uid: newValue.microphoneUID) }
             }
@@ -129,6 +137,7 @@ final class AppModel {
         followSession()
         services.followKeys()
         setUpHotKeys()
+        followCorrections()
         watchMac()
         refreshPill()
         await followModels()
@@ -151,6 +160,7 @@ final class AppModel {
         services.listener.stop()
         hotKeys?.unregisterAll()
         services.context.stopPreparingApps()
+        services.corrections.stop()
         services.panel.close()
         await writing?.value
         // Not waiting for a slow app to read the clipboard, because this process may be ended meanwhile.
