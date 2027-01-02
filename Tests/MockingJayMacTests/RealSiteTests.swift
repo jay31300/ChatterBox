@@ -8,7 +8,7 @@ import Testing
 extension RealApps {
 /// App styles in a real browser. Chrome is told that the site's name means a page served by this Mac,
 /// so the address is the real one but nothing contacts the site.
-@Suite(.enabled(if: AXIsProcessTrusted()), .serialized) @MainActor struct RealSiteTests {
+@Suite(.enabled(if: AXIsProcessTrusted()), .serialized, .timeLimit(.minutes(2))) @MainActor struct RealSiteTests {
     private static let server = """
     import http.server, ssl, sys
     page = b"<!doctype html><meta charset=utf-8><title>Field</title><textarea id=f autofocus rows=8 cols=60></textarea>"
@@ -44,8 +44,10 @@ extension RealApps {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
         let port = Int.random(in: 20_000..<60_000)
-        try Self.start("openssl", ["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", "key.pem", "-out", "cert.pem",
-                                   "-days", "2", "-subj", "/CN=\(host)"], in: folder).waitUntilExit()
+        let certificate = try Self.start("openssl", ["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", "key.pem", "-out", "cert.pem",
+                                   "-days", "2", "-subj", "/CN=\(host)"], in: folder)
+        for _ in 0..<100 where certificate.isRunning { try await Task.sleep(for: .milliseconds(100)) }
+        try #require(!certificate.isRunning && certificate.terminationStatus == 0)
         let server = try Self.start("python3", ["-c", Self.server, "\(port)"], in: folder)
         defer { server.terminate() }
         try await Task.sleep(for: .seconds(1))
