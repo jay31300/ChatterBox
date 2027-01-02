@@ -26,6 +26,8 @@ extension AppModel {
         }
         pill = new
         standIn = nil
+        if new == .starting { services.corrections.noteEditEnded() }
+        prepareSuggestion()
         playSound(from: old, to: new)
         refreshPill(on: new == .starting ? services.context.activeScreen() : nil)
         if new.isIdle { relieveMemory() }
@@ -58,6 +60,7 @@ extension AppModel {
     }
 
     private func standInPressed(_ action: PillAction, _ display: PillDisplay) {
+        if isAsking { return answerSuggestion(action == .messageAction) }
         standIn = nil
         refreshPill()
         if action == .messageAction, display == PillMapping.setUpNeeded { perform(.openSetUp) }
@@ -109,9 +112,11 @@ extension AppModel {
         case .pressed(let key): heardKeys.insert(key)
         case .otherKey:
             services.inserter.noteKeyPress()
+            services.corrections.noteKeyPress()
             if swap.keyPressed() { endSwap() }
         case .refused:
             guard pill.isIdle else { return }
+            stopAsking()
             standIn = PillMapping.setUpNeeded
             refreshPill(on: services.context.activeScreen())
         case .spent(let amount, let provider):

@@ -75,6 +75,8 @@ public final class PasteInserter: TextInserter {
     /// Whether a browser may be asked which website is open, so that webmail counts as email.
     public var recognisesSites = true
     public var timing = Timing()
+    /// Told about every change we make to a field, so that it is not taken for the user's own.
+    public var onFieldChange: (@MainActor (FieldChange) -> Void)?
 
     private let context: AppContext
     private let pasteboard: NSPasteboard
@@ -113,6 +115,7 @@ public final class PasteInserter: TextInserter {
         let category = await styleCategory(target)
         let fitted = await fit(text, in: target, as: category)
         last = nil
+        onFieldChange?(.starting)
 
         var method = overrides.method(for: target.bundleID, control: control)
         var report = await attempt(method, fitted.text, in: target)
@@ -126,7 +129,10 @@ public final class PasteInserter: TextInserter {
         guard report.wasSent else {
             return refuse(Self.refusal(for: report.problem), text)
         }
-        if report.isConfirmed { return .confirmed }
+        if report.isConfirmed {
+            reportInsertion()
+            return .confirmed
+        }
         // A paste leaves its text on the clipboard by itself when nothing read it.
         if !method.usesClipboard { copyToClipboard(fitted.text) }
         return .unconfirmed
@@ -140,12 +146,14 @@ public final class PasteInserter: TextInserter {
             text, style: styles[last.category], category: last.category,
             around: await textAround(last.target, skipping: last.text.utf16.count, limit: 0.1),
             hadSpaceAdded: last.hadSpaceAdded, paidStop: last.paidStop, fitting: fitting)
+        onFieldChange?(.starting)
         guard await undo(last) else { return giveUpSwap(text) }
         self.last = nil
         let report = await attempt(last.method, fitted.text, in: last.target)
         noteFit(fitted, of: text)
         self.last?.category = last.category
         if !report.wasSent { copyToClipboard(text) }
+        if report.isConfirmed { reportInsertion() }
         return report.isConfirmed
     }
 
@@ -193,6 +201,11 @@ public final class PasteInserter: TextInserter {
             report.fieldChanged = Self.changed(before, await position(in: target))
         }
         return report
+    }
+
+    private func reportInsertion() {
+        guard let last else { return }
+        onFieldChange?(.inserted(InsertedText(text: last.text, target: last.target, before: last.before)))
     }
 
     // MARK: Fitting to the cursor

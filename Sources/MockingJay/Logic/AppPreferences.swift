@@ -23,6 +23,8 @@ struct AppPreferences: Codable, Equatable, Sendable {
     var pillDock = PillDock.bottom
     var showsRestingPill = true
     var playsSounds = true
+    /// Offer to add a word to the dictionary after it is corrected in another app.
+    var suggestsWords = true
     /// Nil chooses automatically, which avoids a Bluetooth headset's microphone.
     var microphoneUID: String?
     var localCleanup = LocalCleanupChoice.automatic
@@ -49,6 +51,7 @@ struct AppPreferences: Codable, Equatable, Sendable {
         read(.pillDock, into: &pillDock)
         read(.showsRestingPill, into: &showsRestingPill)
         read(.playsSounds, into: &playsSounds)
+        read(.suggestsWords, into: &suggestsWords)
         microphoneUID = try? values.decodeIfPresent(String.self, forKey: .microphoneUID)
         read(.localCleanup, into: &localCleanup)
         read(.ollamaModel, into: &ollamaModel)
