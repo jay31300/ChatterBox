@@ -40,11 +40,7 @@ Checked on GitHub's Macs:
 
 Not proven on a real Mac yet:
 
-<<<<<<< HEAD
-- Recognising Gmail and other websites in a browser for app styles. The rules are tested, but not with a real browser.
-- Learning from corrections in other apps. Its rules are tested, but reading a field after you edit it needs permissions that GitHub's Macs do not have.
-=======
->>>>>>> origin/claude/project-thread-22jsn6
+- App styles in your own Mail, chat apps and signed-in websites. The rules are tested, and a test page stands in for Gmail and WhatsApp in Chrome.
 - Speed, the microphone, the dictation key, and pasting into other apps.
 - The permission changes in macOS 27.3. GitHub's Macs are on an earlier version.
 - Whether clean-up finishes within the time limit. In the hosted test it did not, so the app used its simple rules.
