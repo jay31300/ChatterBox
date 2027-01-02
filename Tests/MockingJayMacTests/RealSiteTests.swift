@@ -5,6 +5,7 @@ import Foundation
 import Testing
 @testable import MockingJayMac
 
+extension RealApps {
 /// App styles in a real browser. Chrome is told that the site's name means a page served by this Mac,
 /// so the address is the real one but nothing contacts the site.
 @Suite(.enabled(if: AXIsProcessTrusted()), .serialized) @MainActor struct RealSiteTests {
@@ -102,4 +103,5 @@ import Testing
             #expect(await text(processID) == "Running late. The bus broke down")
         }
     }
+}
 }
