@@ -30,6 +30,21 @@ LSUIELEMENT=1 scripts/make-app.sh MockingJay mockingjay.app "MockingJay"
 
 The apps appear in `dist/`. Drag them to Applications before opening them.
 
+## Update it
+
+Choose **Update MockingJay** in its menu. It gets the newest code, builds it, swaps the app and opens it again. You can keep dictating while it builds. The first update takes several minutes and later ones are quicker.
+
+An installed version without that menu item needs this once, in Terminal:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/jay31300/ChatterBox/claude/bold-einstein-9h8bif/scripts/update-mac.sh | bash
+```
+
+- It needs the same Xcode set-up as above.
+- It follows the `claude/bold-einstein-9h8bif` branch, and `main` once that contains the branch. Code that was never pushed to GitHub is not included.
+- If the new version does not build, or its certificate would lose your permissions, the installed app is left alone. If it closes as soon as it opens, the previous one is put back.
+- If macOS does not let Terminal replace the app, allow Terminal in **System Settings > Privacy & Security > App Management** and run it again.
+
 ## What has been proven
 
 Checked on GitHub's Macs:

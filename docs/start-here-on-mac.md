@@ -82,7 +82,7 @@ The target is text within about 1.5 seconds of letting go. Nobody has measured i
 
 1. List the problems with the worst first, and recommend what to fix.
 2. Fix them on the same branch. Run `swift test` before each push.
-3. After each rebuild, I replace the app in Applications and try again.
+3. Once a fix is pushed, I choose **Update MockingJay** in its menu and try again. See "Update it" in `README.md`.
 
 ## Rules
 

@@ -39,6 +39,15 @@ enum Alerts {
         }
     }
 
+    static func updateEnded(_ title: String, _ detail: String, log: URL? = nil) async {
+        let alert = NSAlert()
+        alert.messageText = title
+        alert.informativeText = detail
+        alert.addButton(withTitle: "OK")
+        if log != nil { alert.addButton(withTitle: "Show Details") }
+        if await ask(alert) == .alertSecondButtonReturn, let log { NSWorkspace.shared.open(log) }
+    }
+
     private static func confirmErase() async -> Bool {
         let alert = NSAlert()
         alert.messageText = "Delete all dictations, recordings, dictionary terms and settings?"
