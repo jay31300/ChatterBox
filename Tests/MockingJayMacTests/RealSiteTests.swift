@@ -36,7 +36,7 @@ extension RealApps {
     /// Opens `address` in its own Chrome, with its text box focused, and passes on Chrome's process.
     private func withSite(_ address: String, _ work: (pid_t) async throws -> Void) async throws {
         guard let chrome = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.google.Chrome") else {
-            print("CB-FIELD Chrome is not installed")
+            Evidence.note("Chrome is not installed")
             return
         }
         let host = try #require(URL(string: address)?.host())
@@ -52,23 +52,27 @@ extension RealApps {
         defer { server.terminate() }
         try await Task.sleep(for: .seconds(1))
 
-        let configuration = NSWorkspace.OpenConfiguration()
-        configuration.createsNewApplicationInstance = true
-        configuration.arguments = [
-            "--no-first-run", "--no-default-browser-check", "--ignore-certificate-errors",
+        // Started directly, because asking macOS to open Chrome never returns on GitHub's Macs.
+        let browser = Process()
+        browser.executableURL = chrome.appending(path: "Contents/MacOS/Google Chrome")
+        browser.arguments = [
+            "--no-first-run", "--no-default-browser-check", "--use-mock-keychain", "--ignore-certificate-errors",
             "--host-resolver-rules=MAP * 127.0.0.1:\(port)", "--user-data-dir=\(folder.path)/profile", address,
         ]
-        let app = try await NSWorkspace.shared.openApplication(at: chrome, configuration: configuration)
-        defer { app.forceTerminate() }
+        browser.standardError = FileHandle.nullDevice
+        try browser.run()
+        defer { browser.terminate() }
+        try await Task.sleep(for: .seconds(3))
+        NSRunningApplication(processIdentifier: browser.processIdentifier)?.activate()
         var focus: FocusReading?
         for _ in 0..<150 {
-            focus = await AXBridge.readFocus(processID: app.processIdentifier)
+            focus = await AXBridge.readFocus(processID: browser.processIdentifier)
             if focus?.isWebContent == true, focus?.role == "AXTextArea" { break }
             try await Task.sleep(for: .milliseconds(100))
         }
-        print("CB-FIELD \(host): role \(focus?.role ?? "none"), web \(focus?.isWebContent ?? false)")
+        Evidence.note("\(host): role \(focus?.role ?? "none"), web \(focus?.isWebContent ?? false)")
         try #require(focus?.isWebContent == true)
-        try await work(app.processIdentifier)
+        try await work(browser.processIdentifier)
     }
 
     private func text(_ processID: pid_t) async -> String? {
@@ -79,7 +83,7 @@ extension RealApps {
         try await withSite("https://mail.google.com/mail/u/0/#inbox") { processID in
             let started = ContinuousClock.now
             let category = await AXBridge.siteCategory(processID: processID, limit: 2)
-            print("CB-FIELD site \(category?.rawValue ?? "none") after \(ContinuousClock.now - started)")
+            Evidence.note("site \(category?.rawValue ?? "none") after \(ContinuousClock.now - started)")
             #expect(category == .email)
 
             let inserter = PasteInserter(context: AppContext())
