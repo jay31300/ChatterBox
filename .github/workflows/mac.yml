@@ -23,7 +23,7 @@ jobs:
         shell: bash -eo pipefail {0}
       - run: |
           status=0; swift test --skip-build > test.log 2>&1 || status=$?
-          grep -E "✘|Test run with|error:" test.log || tail -50 test.log
+          grep -E "✘|➜|CB-FIELD|Test run with|error:" test.log || tail -50 test.log
           exit $status
   apps:
     runs-on: macos-26

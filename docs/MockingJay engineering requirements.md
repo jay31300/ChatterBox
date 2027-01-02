@@ -427,7 +427,7 @@ MockingJay holds the most sensitive permission on a Mac, so it stores little, se
 | Spoken or on-screen text that tries to instruct the model | The clean-up model has no tools, its input is marked as data, and its output is checked |
 | A tampered model file | Pinned versions and checksums; downloads only from named sources |
 | Another program using the local model server | Bind to this Mac only; prefer a model running inside the app |
-| Reading a field to learn from corrections | Only the dictated text and up to 60 characters either side, after a key press or click, for at most 2 minutes. Never in password boxes, terminals or code editors, or while Secure Input is on. Kept in memory only; just the word and how it was heard are saved, after a yes. Can be switched off |
+| Reading a field to learn from corrections | Only the dictated text, up to 60 characters either side, and as much again as the field has grown or shrunk since, after a key press or click, for at most 2 minutes. Never in password boxes, terminals or code editors, or while Secure Input is on. Kept in memory only; just the word and how it was heard are saved, after a yes. Can be switched off |
 | A malicious update | Signed and notarised builds, signed update feed, keys kept out of the repository |
 | Lost or stolen Mac | FileVault check at set-up, encrypted database, delete-everything button |
 

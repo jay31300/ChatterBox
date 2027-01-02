@@ -17,7 +17,7 @@ public enum FieldChange: Sendable {
 
 /// Looks at a dictation again after the user edits it, to notice corrected names.
 ///
-/// It reads only the dictated text and a few words either side, only after a key press or click, and
+/// It reads the dictated text, a few words either side and about as much as was typed since, only after a key press or click, and
 /// only for two minutes. Nothing read is stored, logged or sent.
 @MainActor
 public final class CorrectionWatcher {

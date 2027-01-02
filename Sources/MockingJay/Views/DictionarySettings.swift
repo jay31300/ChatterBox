@@ -24,7 +24,7 @@ struct DictionarySettings: View {
             Section("Learning") {
                 Toggle("Suggest words I correct", isOn: $model.preferences.suggestsWords)
                 Hint("When you fix a name just after dictating it, MockingJay asks whether to add it. To notice, it reads "
-                    + "the dictated text again on this Mac for up to two minutes. Nothing is added without your yes.")
+                    + "the dictated text and what is around it again on this Mac for up to two minutes. Nothing is added without your yes.")
             }
             Section("Your words") {
                 if model.terms.isEmpty { Text("None yet.").foregroundStyle(.secondary) }
