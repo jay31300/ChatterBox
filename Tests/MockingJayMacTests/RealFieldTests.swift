@@ -8,14 +8,13 @@ import Testing
 extension RealApps {
     /// The whole path in a real app: paste into TextEdit, correct a word there, and see what is suggested.
     /// Needs the Accessibility permission, so it is skipped wherever that has not been given.
-    @Suite(.enabled(if: AXIsProcessTrusted()), .serialized) @MainActor struct RealFieldTests {
+    @Suite(.enabled(if: AXIsProcessTrusted()), .serialized, .timeLimit(.minutes(2))) @MainActor struct RealFieldTests {
         @MainActor private final class Desk {
             let app: NSRunningApplication
             let file: URL
             let inserter = PasteInserter(context: AppContext())
             let watcher = CorrectionWatcher()
             var heard: [[LearnedWord]] = []
-            private let pump = RunLoopPump()
 
             init() async throws {
                 file = FileManager.default.temporaryDirectory.appending(path: "mockingjay-\(UUID().uuidString).txt")
@@ -24,7 +23,6 @@ extension RealApps {
                 app = try await NSWorkspace.shared.open(
                     [file], withApplicationAt: editor, configuration: NSWorkspace.OpenConfiguration())
                 inserter.onFieldChange = { [watcher] in watcher.fieldWillChange($0) }
-                pump.start()
                 watcher.onWords = { [weak self] in self?.heard.append($0) }
                 for _ in 0..<100 {
                     if let focus = await AXBridge.readFocus(processID: app.processIdentifier), focus.role == "AXTextArea" { break }
@@ -59,7 +57,6 @@ extension RealApps {
 
             func close() {
                 watcher.stop()
-                pump.stop()
                 app.forceTerminate()
                 try? FileManager.default.removeItem(at: file)
             }

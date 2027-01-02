@@ -22,10 +22,26 @@ jobs:
       - run: swift build --build-tests 2>&1 | tail -150
         shell: bash -eo pipefail {0}
       - run: |
-          status=0; swift test --skip-build > test.log 2>&1 || status=$?
+          status=0; swift test --skip-build --skip RealApps > test.log 2>&1 || status=$?
           grep -E "✘|➜|CB-FIELD|Test run with|error:|[Ff]atal|[Ss]ignal" test.log || tail -50 test.log
           if [ $status != 0 ]; then echo "Last lines:"; tail -15 test.log; fi
           exit $status
+      # By themselves, because they take over the screen. Printed as they go, so a hang shows where it stopped.
+      - name: Corrections in real apps
+        timeout-minutes: 8
+        run: |
+          mkdir -p shots
+          ( while sleep 5; do
+              screencapture -x "shots/$(date +%H%M%S).png"
+              for app in TextEdit Safari; do pgrep -x $app > /dev/null && sample $app 1 -file "shots/$(date +%H%M%S)-$app.txt" > /dev/null 2>&1; done
+            done ) &
+          trap 'kill %1' EXIT
+          swift test --skip-build --filter RealApps 2>&1 | tee real.log | grep --line-buffered -E "✘|✔|CB-FIELD|error:|[Ff]atal|[Ss]ignal"
+          exit ${PIPESTATUS[0]}
+        shell: bash {0}
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: "real-apps-${{ matrix.os }}", path: "shots", if-no-files-found: ignore }
   apps:
     runs-on: macos-26
     timeout-minutes: 40

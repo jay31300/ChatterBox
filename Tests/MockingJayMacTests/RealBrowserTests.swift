@@ -8,7 +8,7 @@ import Testing
 extension RealApps {
     /// The same path in web pages, where most chat and email is written. The page corrects itself a moment
     /// after the paste, as a person would, because text there cannot be changed from outside.
-    @Suite(.enabled(if: AXIsProcessTrusted()), .serialized) @MainActor struct RealBrowserTests {
+    @Suite(.enabled(if: AXIsProcessTrusted()), .serialized, .timeLimit(.minutes(2))) @MainActor struct RealBrowserTests {
         private static let fields = [
             "textarea": "<textarea id=f autofocus rows=8 cols=60></textarea>",
             "editor": "<div id=f contenteditable style='min-height:200px;border:1px solid'></div>",
@@ -69,9 +69,6 @@ extension RealApps {
                 + "position \(String(describing: focus?.position))")
             try #require(focus?.isWebContent == true)
 
-            let pump = RunLoopPump()
-            pump.start()
-            defer { pump.stop() }
             let inserter = PasteInserter(context: AppContext())
             let watcher = CorrectionWatcher()
             defer { watcher.stop() }
