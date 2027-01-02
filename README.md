@@ -55,6 +55,7 @@ Checked on GitHub's Macs:
 
 Not proven on a real Mac yet:
 
+- App styles in your own Mail, chat apps and signed-in websites. The rules are tested, and a test page stands in for Gmail and WhatsApp in Chrome.
 - Speed, the microphone, the dictation key, and pasting into other apps.
 - The permission changes in macOS 27.3. GitHub's Macs are on an earlier version.
 - Whether clean-up finishes within the time limit. In the hosted test it did not, so the app used its simple rules.

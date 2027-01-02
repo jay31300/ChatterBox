@@ -39,6 +39,11 @@ public enum CursorFit {
         return out
     }
 
+    /// The text without its last full stop, or nil if it does not end in a plain one.
+    public static func withoutLastStop(_ text: String) -> String? {
+        endsWithSingleStop(Segmented(text)) ? String(text.dropLast()) : nil
+    }
+
     private static func endsWithSingleStop(_ s: Segmented) -> Bool {
         guard let last = s.words.last, last.after == "." else { return false }
         // "p.m." and "etc." keep theirs.

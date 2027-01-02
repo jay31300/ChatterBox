@@ -1,3 +1,4 @@
+import MockingJayCore
 import MockingJayMac
 import Foundation
 
@@ -29,6 +30,9 @@ struct AppPreferences: Codable, Equatable, Sendable {
     var localCleanup = LocalCleanupChoice.automatic
     var ollamaModel = AppPreferences.defaultOllamaModel
     var cloudCleanupHost = CloudCleanupHost.cerebras
+    var styles = AppStyles()
+    /// Ask the browser which site is open, so that webmail is styled as email.
+    var recognisesSites = true
 
     // Set-up steps that macOS cannot tell us about.
     var keepsGlobeKey = false
@@ -52,6 +56,8 @@ struct AppPreferences: Codable, Equatable, Sendable {
         read(.localCleanup, into: &localCleanup)
         read(.ollamaModel, into: &ollamaModel)
         read(.cloudCleanupHost, into: &cloudCleanupHost)
+        read(.styles, into: &styles)
+        read(.recognisesSites, into: &recognisesSites)
         read(.keepsGlobeKey, into: &keepsGlobeKey)
         read(.skipsCleanupModel, into: &skipsCleanupModel)
         read(.hasPractised, into: &hasPractised)
