@@ -153,6 +153,11 @@ enum AXBridge {
         }
     }
 
+    /// Chrome and browsers built on it hide their pages until asked what they are.
+    static func wake(processID: pid_t) {
+        queue.async { _ = focusedElement(processID) }
+    }
+
     /// Electron apps hide their text fields until asked. This is the switch Electron documents.
     static func exposeElectronFields(processID: pid_t, bundleURL: URL) {
         queue.async {
@@ -187,7 +192,12 @@ enum AXBridge {
     private static func focusedElement(_ processID: pid_t) -> AXUIElement? {
         let app = AXUIElementCreateApplication(processID)
         AXUIElementSetMessagingTimeout(app, readLimit)
-        guard let focused = element(app, kAXFocusedUIElementAttribute) else { return nil }
+        guard let focused = element(app, kAXFocusedUIElementAttribute) else {
+            // Chrome shows nothing until somebody asks what it is. The answer comes too late for this
+            // reading, but not for the next.
+            _ = string(app, kAXRoleAttribute)
+            return nil
+        }
         AXUIElementSetMessagingTimeout(focused, readLimit)
         return focused
     }

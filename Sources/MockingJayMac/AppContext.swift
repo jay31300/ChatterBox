@@ -9,7 +9,7 @@ public final class AppContext {
 
     public init() {}
 
-    /// Lets us see text fields in Electron apps such as Slack and VS Code, from the moment each
+    /// Lets us see text fields in Electron apps such as Slack and VS Code, and in Chrome, from the moment each
     /// comes to the front. Done early because the first reading after the switch can be empty.
     public func startPreparingApps() {
         guard activationObserver == nil else { return }
@@ -21,6 +21,7 @@ public final class AppContext {
             guard let app, let bundleID = app.bundleIdentifier, let url = app.bundleURL,
                   Permissions.canControl(bundleID: bundleID) else { return }
             AXBridge.exposeElectronFields(processID: app.processIdentifier, bundleURL: url)
+            AXBridge.wake(processID: app.processIdentifier)
         }
     }
 
