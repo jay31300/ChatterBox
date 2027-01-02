@@ -14,6 +14,7 @@ import Testing
         let inserter = PasteInserter(context: AppContext())
         let watcher = CorrectionWatcher()
         var heard: [[LearnedWord]] = []
+        private let pump = RunLoopPump()
 
         init() async throws {
             file = FileManager.default.temporaryDirectory.appending(path: "mockingjay-\(UUID().uuidString).txt")
@@ -22,6 +23,7 @@ import Testing
             app = try await NSWorkspace.shared.open(
                 [file], withApplicationAt: editor, configuration: NSWorkspace.OpenConfiguration())
             inserter.onFieldChange = { [watcher] in watcher.fieldWillChange($0) }
+            pump.start()
             watcher.onWords = { [weak self] in self?.heard.append($0) }
             for _ in 0..<100 {
                 if let focus = await AXBridge.readFocus(processID: app.processIdentifier), focus.role == "AXTextArea" { break }
@@ -56,6 +58,7 @@ import Testing
 
         func close() {
             watcher.stop()
+            pump.stop()
             app.forceTerminate()
             try? FileManager.default.removeItem(at: file)
         }

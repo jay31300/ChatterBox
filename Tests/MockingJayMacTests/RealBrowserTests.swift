@@ -68,6 +68,9 @@ import Testing
             + "position \(String(describing: focus?.position))")
         try #require(focus?.isWebContent == true)
 
+        let pump = RunLoopPump()
+        pump.start()
+        defer { pump.stop() }
         let inserter = PasteInserter(context: AppContext())
         let watcher = CorrectionWatcher()
         defer { watcher.stop() }
