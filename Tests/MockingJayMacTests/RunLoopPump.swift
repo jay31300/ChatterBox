@@ -11,11 +11,14 @@ final class RunLoopPump {
     func start() {
         task = Task {
             while !Task.isCancelled {
-                CFRunLoopRunInMode(.defaultMode, 0.005, true)
+                Self.turn()
                 try? await Task.sleep(for: .milliseconds(5))
             }
         }
     }
+
+    /// Apart, because Swift does not allow this call inside asynchronous code.
+    private static func turn() { CFRunLoopRunInMode(.defaultMode, 0.005, true) }
 
     func stop() { task?.cancel() }
 }
