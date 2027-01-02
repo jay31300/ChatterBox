@@ -23,7 +23,8 @@ jobs:
         shell: bash -eo pipefail {0}
       - run: |
           status=0; swift test --skip-build > test.log 2>&1 || status=$?
-          grep -E "✘|➜|CB-FIELD|Test run with|error:" test.log || tail -50 test.log
+          grep -E "✘|➜|CB-FIELD|Test run with|error:|[Ff]atal|[Ss]ignal" test.log || tail -50 test.log
+          if [ $status != 0 ]; then echo "Last lines:"; tail -15 test.log; fi
           exit $status
   apps:
     runs-on: macos-26

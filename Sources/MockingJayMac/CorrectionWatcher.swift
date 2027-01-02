@@ -22,7 +22,8 @@ public enum FieldChange: Sendable {
 @MainActor
 public final class CorrectionWatcher {
     public struct Timing: Sendable {
-        public var settle = Duration.milliseconds(300)
+        /// When to look for the dictation. A browser can be too busy to answer just after a paste.
+        public var settle = [Duration.milliseconds(300), .milliseconds(700), .milliseconds(1_500)]
         public var pause = Duration.milliseconds(700)
         public var finished = Duration.seconds(2)
         public var longest = Duration.seconds(120)
@@ -95,12 +96,15 @@ public final class CorrectionWatcher {
                 && FieldIdentity.isSame(earlier.target.elementID, target.elementID) ? earlier.place : nil
         }
         following = Task {
-            try? await Task.sleep(for: timing.settle)
-            guard !Task.isCancelled, mayRead(target) else { return }
-            let place = await AXBridge.readText(processID: target.processID, elementID: target.elementID) {
-                CorrectionPlan.place(inserted.text, before: inserted.before, earlier: joined, now: $0, read: $1)
+            var found: CorrectionPlan.Place?
+            for wait in timing.settle where found == nil {
+                try? await Task.sleep(for: wait)
+                guard !Task.isCancelled, mayRead(target) else { return }
+                found = await AXBridge.readText(processID: target.processID, elementID: target.elementID) {
+                    CorrectionPlan.place(inserted.text, before: inserted.before, earlier: joined, now: $0, read: $1)
+                }
             }
-            guard !Task.isCancelled, let place else { return }
+            guard !Task.isCancelled, let place = found else { return }
             let finder = CorrectionFinder(window: place.window, dictated: place.dictated, spoken: place.spoken)
             let now = ContinuousClock.now
             watched = Watched(

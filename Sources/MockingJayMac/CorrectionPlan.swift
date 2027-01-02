@@ -28,11 +28,12 @@ enum CorrectionPlan {
         _ text: String, before: TextPosition?, earlier: Place?, now: TextPosition, read: Reader
     ) -> Place? {
         let length = text.utf16.count
-        guard length > 0, length <= longest, let characters = now.characters else { return nil }
+        guard length > 0, length <= longest, let characters = now.characters, characters >= length else { return nil }
         // The caret may have moved on already, so the place where it was beforehand is tried as well.
-        let starts = [now.caret.map { $0 - length }, before?.caret.map { $0 - (before?.selected ?? 0) }]
+        let starts = [now.caret.map { $0 &- length }, before?.caret.map { $0 &- (before?.selected ?? 0) }]
         guard let found = starts.compactMap({ $0 }).first(where: {
-            $0 >= 0 && $0 + length <= characters && read($0..<($0 + length)) == text
+            // Written this way round because some apps report an enormous number for "no caret".
+            $0 >= 0 && $0 <= characters - length && read($0..<($0 + length)) == text
         }) else { return nil }
         var start = found
         var spoken = CorrectionFinder.words(in: text)
