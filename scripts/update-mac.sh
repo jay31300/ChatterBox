@@ -156,7 +156,7 @@ put_back() {
 main() {
   if [ "$(uname)" != Darwin ]; then echo "This script only works on a Mac." >&2; exit 1; fi
   mkdir -p "$work" "$(dirname "$log")"
-  if ! shlock -f "$work/lock" -p $$; then echo "An update is already running." >&2; exit 1; fi
+  shlock -f "$work/lock" -p $$ || fail "An update is already running. Try again in a few minutes."
   trap 'rm -f "$work/lock"' EXIT
   case "${1:-all}" in
     prepare) : >"$log"; prepare ;;
