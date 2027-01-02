@@ -19,3 +19,11 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: screens, path: screens, if-no-files-found: ignore }
+      # The pictures hold made-up words only, so small copies can also go in the public log.
+      - name: Small copies for the log
+        run: |
+          for file in screens/*.png; do
+            name="$(basename "$file" .png)"
+            sips -s format jpeg -s formatOptions 75 -Z 1100 "$file" --out "$name.jpg" >/dev/null
+            echo "PICTURE $name"; base64 -b 2000 -i "$name.jpg"; echo "END"
+          done
