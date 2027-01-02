@@ -8,7 +8,7 @@ import Testing
 extension RealApps {
     /// The same path in web pages, where most chat and email is written. The page corrects itself a moment
     /// after the paste, as a person would, because text there cannot be changed from outside.
-    @Suite(.enabled(if: AXIsProcessTrusted()), .serialized) @MainActor struct RealBrowserTests {
+    @Suite(.enabled(if: AXIsProcessTrusted()), .serialized, .timeLimit(.minutes(2))) @MainActor struct RealBrowserTests {
         private static let fields = [
             "textarea": "<textarea id=f autofocus rows=8 cols=60></textarea>",
             "editor": "<div id=f contenteditable style='min-height:200px;border:1px solid'></div>",
@@ -37,7 +37,7 @@ extension RealApps {
         @Test(arguments: ["com.apple.Safari", "com.google.Chrome"], ["textarea", "editor"])
         func aCorrectionOnAWebPageIsNoticed(browser: String, field: String) async throws {
             guard let place = NSWorkspace.shared.urlForApplication(withBundleIdentifier: browser) else {
-                print("CB-FIELD \(browser) is not installed")
+                Evidence.note("\(browser) is not installed")
                 return
             }
             let folder = FileManager.default.temporaryDirectory.appending(path: "mockingjay-\(UUID().uuidString)")
@@ -45,33 +45,42 @@ extension RealApps {
             defer { try? FileManager.default.removeItem(at: folder) }
             let file = folder.appending(path: "page.html")
             try Data(Self.page(field).utf8).write(to: file)
-            let configuration = NSWorkspace.OpenConfiguration()
+            // Started directly, because asking macOS to open Chrome never returns on GitHub's Macs.
+            let chrome = Process()
+            var safari: NSRunningApplication?
             if browser == "com.google.Chrome" {
-                configuration.createsNewApplicationInstance = true
-                configuration.arguments = [
-                    "--no-first-run", "--no-default-browser-check", "--user-data-dir=\(folder.path)/profile", file.path,
+                chrome.executableURL = place.appending(path: "Contents/MacOS/Google Chrome")
+                chrome.arguments = [
+                    "--no-first-run", "--no-default-browser-check", "--user-data-dir=\(folder.path)/profile",
+                    "--use-mock-keychain", file.absoluteString,
                 ]
+                chrome.standardError = FileHandle.nullDevice
+                try chrome.run()
+            } else {
+                safari = try await NSWorkspace.shared.open(
+                    [file], withApplicationAt: place, configuration: NSWorkspace.OpenConfiguration())
             }
-            let app = browser == "com.google.Chrome"
-                ? try await NSWorkspace.shared.openApplication(at: place, configuration: configuration)
-                : try await NSWorkspace.shared.open([file], withApplicationAt: place, configuration: configuration)
-            defer { app.forceTerminate() }
+            defer {
+                safari?.forceTerminate()
+                if chrome.isRunning { chrome.terminate() }
+            }
+            let pid = safari?.processIdentifier ?? chrome.processIdentifier
+            if safari == nil {
+                try await Task.sleep(for: .seconds(3))
+                NSRunningApplication(processIdentifier: pid)?.activate()
+            }
 
-            let pid = app.processIdentifier
             var focus: FocusReading?
             for _ in 0..<150 {
                 focus = await AXBridge.readFocus(processID: pid)
                 if focus?.isWebContent == true, focus?.role == "AXTextArea" { break }
                 try await Task.sleep(for: .milliseconds(100))
             }
-            print("CB-FIELD \(browser) \(field): \(focus?.role ?? "none"), web \(focus?.isWebContent ?? false), "
+            Evidence.note("\(browser) \(field): \(focus?.role ?? "none"), web \(focus?.isWebContent ?? false), "
                 + "front \(NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "none"), "
                 + "position \(String(describing: focus?.position))")
             try #require(focus?.isWebContent == true)
 
-            let pump = RunLoopPump()
-            pump.start()
-            defer { pump.stop() }
             let inserter = PasteInserter(context: AppContext())
             let watcher = CorrectionWatcher()
             defer { watcher.stop() }
@@ -83,13 +92,14 @@ extension RealApps {
             let outcome = await inserter.insert("I like Monking J a lot.", expecting: target)
             try await Task.sleep(for: .seconds(1))
             let after = await AXBridge.readFocus(processID: pid)
-            print("CB-FIELD \(browser) \(field): \(outcome), same field "
+            Evidence.note("\(browser) \(field): \(outcome), same field "
                 + "\(FieldIdentity.isSame(focus?.elementID, after?.elementID)), position \(String(describing: after?.position))")
+            if outcome != .confirmed { await Evidence.show(pid) }
             #expect(outcome == .confirmed)
             try await Task.sleep(for: .seconds(3))
             watcher.noteKeyPress()
             try await Task.sleep(for: .seconds(3))
-            print("CB-FIELD \(browser) \(field): heard \(heard.flatMap { $0 }.map(\.term))")
+            Evidence.note("\(browser) \(field): heard \(heard.flatMap { $0 }.map(\.term))")
             #expect(heard == [[LearnedWord(term: "MockingJay", heardAs: "monking j")]])
         }
     }
