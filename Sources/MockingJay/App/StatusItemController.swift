@@ -1,5 +1,6 @@
 import AppKit
 import MockingJayCore
+import MockingJayMac
 import MockingJayStore
 import Observation
 
@@ -29,15 +30,17 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     }
 
     private func showSymbol() {
-        let symbol = switch model.condition {
+        // The bird while all is well, and a symbol when there is something to notice.
+        let symbol: String? = switch model.condition {
         case .listening: "waveform.circle.fill"
         case .working: "ellipsis.circle"
         case .paused: "pause.circle"
-        case .starting, .ready, .preparingSpeech: "waveform"
+        case .starting, .ready, .preparingSpeech: nil
         case .needs, .limitedControl, .notHearingKeys, .historyUnavailable, .speechFailed: "exclamationmark.circle"
         }
         let words = "MockingJay: \(model.statusSentence)"
-        item.button?.image = NSImage(systemSymbolName: symbol, accessibilityDescription: words)
+        item.button?.image = symbol.map { NSImage(systemSymbolName: $0, accessibilityDescription: words) }
+            ?? BirdMark.image(describedAs: words)
         item.button?.toolTip = words
         item.button?.setAccessibilityLabel(words)
     }

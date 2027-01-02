@@ -52,7 +52,7 @@ struct OnboardingStepView: View {
                     model.refreshFacts()
                 }
             }
-            .keyboardShortcut(.defaultAction)
+            .mainAction()
         }
     }
 
@@ -76,7 +76,7 @@ struct OnboardingStepView: View {
                 Permissions.requestSystemControl()
                 Permissions.open(.systemControl)
             }
-            .keyboardShortcut(.defaultAction)
+            .mainAction()
             Hint("This page updates by itself once macOS has allowed it.")
         }
     }
@@ -107,7 +107,7 @@ struct OnboardingStepView: View {
         case .failed:
             Text("The speech model could not be loaded. Try again. If that does not help, choose Check Files "
                 + "under Installed, and download it again if they are damaged.")
-            Button("Try Again") { model.loadLocalModels() }.keyboardShortcut(.defaultAction)
+            Button("Try Again") { model.loadLocalModels() }.mainAction()
         }
     }
 
@@ -164,8 +164,7 @@ struct NotHearingHelp: View {
                 Button("Open System Settings") { Permissions.open(.systemControl) }
             }
         }
-        .padding(12)
-        .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
+        .glowCard()
     }
 }
 
@@ -177,17 +176,16 @@ private struct PermissionPicture: View {
         VStack(alignment: .leading, spacing: 10) {
             Text("System Settings  ›  Privacy & Security  ›  \(name)").font(.callout).foregroundStyle(.secondary)
             HStack {
-                Image(systemName: "waveform").accessibilityHidden(true)
+                Logo(size: 26)
                 Text("MockingJay")
                 Spacer()
-                Capsule().fill(Color.accentColor).frame(width: 34, height: 20)
+                Capsule().fill(Color(nsColor: Glow.button)).frame(width: 34, height: 20)
                     .overlay(alignment: .trailing) { Circle().fill(.white).padding(2) }
             }
             .padding(10)
-            .background(.background, in: RoundedRectangle(cornerRadius: 6))
+            .background(Color(nsColor: Glow.bottom), in: RoundedRectangle(cornerRadius: 6))
         }
-        .padding(12)
-        .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
+        .glowCard()
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("In System Settings, open Privacy and Security, then \(name), and turn on MockingJay")
     }
@@ -209,7 +207,7 @@ struct GlobeKeyStep: View {
                     problem = !GlobeKeySetting().setToDoNothing()
                     update()
                 }
-                .keyboardShortcut(.defaultAction)
+                .mainAction()
                 if !model.preferences.keepsGlobeKey {
                     Button("Leave It as It Is") { model.preferences.keepsGlobeKey = true }
                 }
@@ -258,9 +256,12 @@ private struct PracticeStep: View {
             + "“\(PracticeSentence.words(hasModel: model.plan.cleanup != nil))”")
         TextEditor(text: $text)
             .font(.body)
+            .scrollContentBackground(.hidden)
+            .padding(6)
             .frame(height: 90)
+            .background(Color(nsColor: Glow.card), in: RoundedRectangle(cornerRadius: 8))
             .focused($isFocused)
-            .overlay { RoundedRectangle(cornerRadius: 6).stroke(.separator) }
+            .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(Color(nsColor: Glow.edge)) }
             .accessibilityLabel("Practice box")
             .onAppear { isFocused = true }
         StateLabel(isDone: model.flow.isDone(.practice), done: "It works", waiting: "Waiting for your words")

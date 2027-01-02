@@ -183,6 +183,20 @@ import Testing
         }
     }
 
+    @Test func theLightFollowsTheVoiceAndNeverGoesOutWhileListening() {
+        #expect(PillLayout.brightness(level: 0) > 0.3)
+        #expect(PillLayout.brightness(level: 0.8) > PillLayout.brightness(level: 0.2))
+        #expect(PillLayout.brightness(level: 9) <= 1)
+        #expect(everyDisplay.allSatisfy { (0...1).contains(PillLayout.brightness(for: $0)) })
+        #expect(PillLayout.brightness(for: .hidden) == 0)
+    }
+
+    @Test func theBirdFillsItsSquare() {
+        let bounds = BirdMark.path(in: CGRect(x: 10, y: 10, width: 200, height: 200)).boundingBoxOfPath
+        #expect(CGRect(x: 10, y: 10, width: 200, height: 200).contains(bounds))
+        #expect(max(bounds.width, bounds.height) > 180)
+    }
+
     @Test func onlyTakesClicksWhenThereIsSomethingToClick() {
         #expect(!PillLayout.takesClicks(.listening))
         #expect(PillLayout.takesClicks(.handsFree(nearlyOutOfTime: true)))

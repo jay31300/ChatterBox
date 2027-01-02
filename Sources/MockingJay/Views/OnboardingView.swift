@@ -13,8 +13,8 @@ struct OnboardingView: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            stepList.frame(width: 200)
-            Divider()
+            stepList.frame(width: 210)
+            Rectangle().fill(Color(nsColor: Glow.edge)).frame(width: 1)
             ScrollView {
                 Group {
                     if let step {
@@ -28,6 +28,7 @@ struct OnboardingView: View {
             }
         }
         .frame(width: 640, height: 560)
+        .glowWindow()
         .task {
             // macOS sends no notice when a permission changes.
             while !Task.isCancelled {
@@ -40,15 +41,23 @@ struct OnboardingView: View {
 
     private var stepList: some View {
         VStack(alignment: .leading, spacing: 4) {
+            Masthead().padding(.bottom, 12)
             ForEach(model.flow.steps) { item in
                 Button { chosen = item } label: {
-                    Label(item.title, systemImage: model.flow.isDone(item) ? "checkmark.circle.fill" : "circle")
+                    Label {
+                        Text(item.title)
+                    } icon: {
+                        Image(systemName: model.flow.isDone(item) ? "checkmark.circle.fill" : "circle")
+                            .foregroundStyle(model.flow.isDone(item) ? Color(nsColor: Glow.accent) : .secondary)
+                    }
                         .fontWeight(item == step ? .semibold : .regular)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .padding(.vertical, 5)
+                .padding(.vertical, 6)
+                .padding(.horizontal, 8)
+                .background(Color(nsColor: Glow.halo).opacity(item == step ? 0.2 : 0), in: RoundedRectangle(cornerRadius: 8))
                 .disabled(!canOpen(item))
                 .accessibilityValue(model.flow.isDone(item) ? "Done" : "Not done")
                 .accessibilityAddTraits(item == step ? .isSelected : [])
@@ -56,7 +65,7 @@ struct OnboardingView: View {
             Spacer()
             Button("Finish Later") { close() }
         }
-        .padding(20)
+        .padding(14)
     }
 
     /// Practising before the model is ready would only look broken.
@@ -67,6 +76,7 @@ struct OnboardingView: View {
     private var finished: some View {
         VStack(alignment: .leading, spacing: 14) {
             if model.flow.offersRelaunch(at: nil) { NotHearingHelp(flow: model.flow) }
+            Logo(size: 96)
             Text("You are ready").font(.title2).fontWeight(.semibold).accessibilityAddTraits(.isHeader)
             Text(model.settings.hotkeyMode == .hold
                 ? "Hold \(model.hotkey.name), speak, and let go. Your words appear where you are typing."
@@ -74,7 +84,7 @@ struct OnboardingView: View {
             Hint("Press Esc while speaking to cancel. Press Cmd+Ctrl+V to paste the last dictation again. "
                 + "Everything else is in the menu at the top of the screen.")
             FileVaultNote()
-            Button("Done") { close() }.keyboardShortcut(.defaultAction)
+            Button("Done") { close() }.mainAction()
         }
     }
 }

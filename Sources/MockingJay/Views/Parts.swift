@@ -1,4 +1,5 @@
 import MockingJayCloud
+import MockingJayMac
 import MockingJayModels
 import SwiftUI
 
@@ -20,7 +21,7 @@ struct StateLabel: View {
 
     var body: some View {
         Label(isDone ? done : waiting, systemImage: isDone ? "checkmark.circle.fill" : "circle.dotted")
-            .foregroundStyle(isDone ? Color.green : Color.secondary)
+            .foregroundStyle(isDone ? Color(nsColor: Glow.accent) : Color.secondary)
             .accessibilityElement(children: .combine)
     }
 }

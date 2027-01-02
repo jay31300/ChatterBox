@@ -1,4 +1,5 @@
 import MockingJayCore
+import MockingJayMac
 import MockingJayStore
 import SwiftUI
 
@@ -34,6 +35,7 @@ struct HistoryView: View {
             }
         }
         .frame(minWidth: 680, minHeight: 420)
+        .glowWindow()
         .task(id: Search(query: query, version: model.historyVersion)) { await load() }
         .onDisappear { replayer.stop() }
         .confirmationDialog("Delete everything you have dictated?", isPresented: $isConfirmingDeleteAll) {
@@ -48,9 +50,19 @@ struct HistoryView: View {
             ContentUnavailableView("History cannot be opened", systemImage: "lock",
                                    description: Text("Choose Fix This in the MockingJay menu."))
         } else if records.isEmpty {
-            ContentUnavailableView(
-                query.isEmpty ? "Nothing here yet" : "No matches", systemImage: query.isEmpty ? "text.bubble" : "magnifyingglass",
-                description: Text(query.isEmpty ? "Your dictations will appear here." : "Try a different word."))
+            ContentUnavailableView {
+                Label {
+                    Text(query.isEmpty ? "Nothing here yet" : "No matches")
+                } icon: {
+                    if query.isEmpty {
+                        BirdShape().fill(Color(nsColor: Glow.accent)).frame(width: 64, height: 64)
+                    } else {
+                        Image(systemName: "magnifyingglass")
+                    }
+                }
+            } description: {
+                Text(query.isEmpty ? "Your dictations will appear here." : "Try a different word.")
+            }
         } else {
             List(records, selection: $selection) { record in
                 VStack(alignment: .leading, spacing: 3) {
@@ -61,6 +73,7 @@ struct HistoryView: View {
                 .accessibilityElement(children: .combine)
                 .contextMenu { Button("Delete", role: .destructive) { delete(record.id) } }
             }
+            .scrollContentBackground(.hidden)
             .onDeleteCommand { if let selection { delete(selection) } }
         }
     }

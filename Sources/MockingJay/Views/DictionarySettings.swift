@@ -45,6 +45,7 @@ struct DictionarySettings: View {
             }
         }
         .formStyle(.grouped)
+        .scrollContentBackground(.hidden)
     }
 
     private var cleanTerm: String { term.trimmingCharacters(in: .whitespacesAndNewlines) }

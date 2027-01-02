@@ -85,7 +85,7 @@ A small pill sits at the bottom centre of the active display and can be docked t
 | --- | --- | --- |
 | Resting | Thin handle, or hidden | Hiding it never disables dictation |
 | Starting | Pill opens, bars flat | Shown within 50 ms of key-down |
-| Listening | Bars follow the voice, start sound plays | Only after the first real audio arrives |
+| Listening | Bird and bars, in a blue light that brightens with the voice; start sound plays | Only after the first real audio arrives |
 | Hands-free | Bars plus cancel and stop buttons | Warn at 19 minutes, stop at 20 |
 | Working | Quiet progress motion | Only if the result takes over 250 ms |
 | Inserted | Pill closes, optional soft sound | No success message |

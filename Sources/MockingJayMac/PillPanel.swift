@@ -11,6 +11,7 @@ public final class PillPanel: NSObject {
 
     private let panel: PillWindow
     private let content: PillContentView
+    private let halo = HaloPanel()
     private var screen: NSScreen?
 
     /// `accent` colours the bars. Give the development build a different one.
@@ -36,6 +37,7 @@ public final class PillPanel: NSObject {
         panel.alphaValue = 0
         panel.ignoresMouseEvents = true
         panel.contentView = content
+        content.onLevel = { [halo] in halo.shine(PillLayout.brightness(level: $0)) }
         content.onAction = { [weak self] action in self?.onAction?(action) }
 
         NotificationCenter.default.addObserver(
@@ -43,7 +45,7 @@ public final class PillPanel: NSObject {
             name: NSApplication.didChangeScreenParametersNotification, object: nil)
     }
 
-    public static let defaultAccent = NSColor(srgbRed: 0.36, green: 0.84, blue: 0.74, alpha: 1)
+    public static let defaultAccent = NSColor(srgbRed: 0.13, green: 0.45, blue: 0.95, alpha: 1)
 
     /// Pass the screen the user is working on when a dictation starts. Nil keeps the current one.
     public func show(_ display: PillDisplay, on screen: NSScreen? = nil) {
@@ -53,12 +55,17 @@ public final class PillPanel: NSObject {
         layOut()
         panel.alphaValue = display == .hidden ? 0 : 1
         if display != .hidden, !panel.isVisible { panel.orderFrontRegardless() }
+        if display == .hidden { halo.hide() } else { halo.show(below: panel) }
         if display != previous, let words = PillLayout.announcement(for: display) { announce(words) }
     }
+
+    /// For photographs, because GitHub's Macs have Reduce Motion switched on.
+    func overrideReduceMotion(_ reduces: Bool?) { content.reducesMotion = reduces }
 
     /// Stops all drawing and removes the window. Call when the app quits.
     public func close() {
         show(.hidden)
+        halo.remove()
         panel.orderOut(nil)
     }
 
@@ -71,6 +78,8 @@ public final class PillPanel: NSObject {
         let ignoresClicks = !PillLayout.takesClicks(display)
         if panel.ignoresMouseEvents != ignoresClicks { panel.ignoresMouseEvents = ignoresClicks }
         content.show(display, dock: dock)
+        halo.follow(panel, plate: content.plateFrame, radius: content.plateRadius)
+        halo.shine(PillLayout.brightness(for: display))
     }
 
     @objc private func screensChanged() {
@@ -93,9 +102,19 @@ private final class PillWindow: NSPanel {
 
 private final class PillContentView: NSView {
     var onAction: (@MainActor (PillAction) -> Void)?
+    /// How loud the voice is, each time the bars are drawn from it.
+    var onLevel: (@MainActor (Float) -> Void)? {
+        get { bars.onLevel }
+        set { bars.onLevel = newValue }
+    }
+    /// Nil follows the Mac's own setting.
+    var reducesMotion: Bool?
+    var plateFrame: CGRect { plate.frame }
+    var plateRadius: CGFloat { plate.layer?.cornerRadius ?? 0 }
 
     private let plate = NSView()
     private let bars: PillBarsView
+    private let bird = NSImageView(image: BirdMark.image(size: PillLayout.birdSize, describedAs: "MockingJay"))
     private let label = NSTextField(wrappingLabelWithString: "")
     private let heading = NSTextField(labelWithString: "")
     private var buttons: [PillButton] = []
@@ -107,15 +126,19 @@ private final class PillContentView: NSView {
         plate.wantsLayer = true
         plate.layer?.borderWidth = 1
         plate.layer?.cornerCurve = .continuous
-        label.textColor = .white
+        label.textColor = Glow.ink
         label.font = .systemFont(ofSize: 12)
         label.maximumNumberOfLines = 4
-        label.lineBreakMode = .byTruncatingTail
+        // Truncating here instead would keep it to one line, whatever room there is.
+        label.lineBreakMode = .byWordWrapping
         label.cell?.truncatesLastVisibleLine = true
         label.isSelectable = false
-        heading.textColor = .white
+        heading.textColor = Glow.ink
         heading.font = .systemFont(ofSize: 12, weight: .semibold)
+        bird.contentTintColor = Glow.button
+        bird.setAccessibilityElement(false)
         addSubview(plate)
+        addSubview(bird)
         addSubview(bars)
         addSubview(heading)
         addSubview(label)
@@ -127,24 +150,25 @@ private final class PillContentView: NSView {
     func show(_ display: PillDisplay, dock: PillDock) {
         let size = PillLayout.size(for: display)
         let bounds = CGRect(origin: .zero, size: size)
-        let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        let reduceMotion = reducesMotion ?? NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         buttons.forEach { $0.removeFromSuperview() }
         buttons = []
         heading.isHidden = true
         label.isHidden = true
         bars.isHidden = true
+        bird.isHidden = true
         bars.motion = .still
-        drawPlate(in: bounds, radius: 11)
+        drawPlate(in: bounds, radius: min(size.height / 2, 19))
 
         let barsFrame = CGRect(
-            x: ((size.width - bars.naturalWidth) / 2).rounded(), y: 9, width: bars.naturalWidth, height: size.height - 18)
+            x: ((size.width - bars.naturalWidth + PillLayout.birdSize + PillLayout.birdGap) / 2).rounded(), y: 9, width: bars.naturalWidth, height: size.height - 18)
 
         switch display {
         case .hidden:
             break
         case .resting:
             let handle = PillLayout.restingFrame(in: size, dock: dock)
-            drawPlate(in: handle, radius: min(handle.width, handle.height) / 2)
+            drawPlate(in: handle, radius: min(handle.width, handle.height) / 2, colour: Glow.handle)
         case .starting:
             showBars(in: barsFrame, .still)
         case .listening:
@@ -191,24 +215,35 @@ private final class PillContentView: NSView {
         }
     }
 
-    private func drawPlate(in frame: CGRect, radius: CGFloat) {
+    private func drawPlate(in frame: CGRect, radius: CGFloat, colour: NSColor = Glow.plate) {
         // A solid plate stays readable over anything and needs no change for Reduce Transparency.
         plate.frame = frame
         plate.layer?.cornerRadius = radius
-        plate.layer?.backgroundColor = NSColor(srgbRed: 0.09, green: 0.12, blue: 0.17, alpha: 0.97).cgColor
-        plate.layer?.borderColor = NSColor(white: 1, alpha: 0.22).cgColor
+        plate.layer?.backgroundColor = colour.cgColor
+        let needsContrast = NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
+        plate.layer?.borderColor = (needsContrast ? Glow.ink : Glow.plateEdge).cgColor
     }
 
     private func showBars(in frame: CGRect, _ motion: PillBarsView.Motion) {
         bars.frame = frame
         bars.isHidden = false
+        showBird(endingAt: frame.minX - PillLayout.birdGap)
         bars.motion = motion
+    }
+
+    private func showBird(endingAt x: CGFloat) {
+        bird.frame = CGRect(x: x - PillLayout.birdSize, y: (bounds.height - PillLayout.birdSize) / 2,
+                            width: PillLayout.birdSize, height: PillLayout.birdSize)
+        bird.isHidden = false
     }
 
     private func showLine(_ text: String, in bounds: CGRect) {
         heading.stringValue = text
         heading.alignment = .center
-        heading.frame = CGRect(x: 32, y: (bounds.height - 18) / 2, width: bounds.width - 64, height: 18)
+        let width = min(heading.intrinsicContentSize.width.rounded(.up) + 4, bounds.width - 100)
+        let left = ((bounds.width - width - PillLayout.birdSize - 4) / 2).rounded()
+        showBird(endingAt: left + PillLayout.birdSize)
+        heading.frame = CGRect(x: left + PillLayout.birdSize + 4, y: (bounds.height - 18) / 2, width: width, height: 18)
         heading.isHidden = false
     }
 
@@ -227,7 +262,10 @@ private final class PillContentView: NSView {
             right -= width + 6
         }
         label.stringValue = text
-        label.frame = CGRect(x: 14, y: 6, width: right - 18, height: bounds.height - 12)
+        let width = right - 18
+        // Short sentences sit in the middle, in line with the buttons.
+        let height = min(label.sizeThatFits(NSSize(width: width, height: .greatestFiniteMagnitude)).height, bounds.height - 12)
+        label.frame = CGRect(x: 14, y: ((bounds.height - height) / 2).rounded(), width: width, height: height)
         label.isHidden = false
     }
 
@@ -247,16 +285,16 @@ private final class PillButton: NSButton {
         super.init(frame: .zero)
         isBordered = false
         wantsLayer = true
-        layer?.cornerRadius = 7
-        layer?.backgroundColor = NSColor(white: 1, alpha: 0.14).cgColor
-        contentTintColor = .white
+        layer?.cornerRadius = 12
+        layer?.backgroundColor = Glow.halo.withAlphaComponent(0.2).cgColor
+        contentTintColor = Glow.ink
         font = .systemFont(ofSize: 12, weight: .medium)
         if let symbol, let picture = NSImage(systemSymbolName: symbol, accessibilityDescription: title) {
             image = picture
             imagePosition = .imageOnly
         } else {
             attributedTitle = NSAttributedString(string: title, attributes: [
-                .foregroundColor: NSColor.white, .font: NSFont.systemFont(ofSize: 12, weight: .medium),
+                .foregroundColor: Glow.ink, .font: NSFont.systemFont(ofSize: 12, weight: .medium),
             ])
         }
         toolTip = title
@@ -278,6 +316,7 @@ private final class PillButton: NSButton {
 private final class PillBarsView: NSView {
     enum Motion { case still, voice, working }
 
+    var onLevel: (@MainActor (Float) -> Void)?
     var motion = Motion.still { didSet { if motion != oldValue { motionChanged() } } }
     let naturalWidth = CGFloat(PillLayout.barCount) * (PillLayout.barWidth + PillLayout.barGap) - PillLayout.barGap
 
@@ -331,6 +370,7 @@ private final class PillBarsView: NSView {
         case .voice:
             shownLevel = PillLayout.smooth(shownLevel, towards: meter.level)
             draw(heights: PillLayout.barHeights(level: shownLevel, time: time, maximum: bounds.height))
+            onLevel?(shownLevel)
         case .working:
             draw(heights: PillLayout.workingHeights(time: time, maximum: bounds.height))
         }

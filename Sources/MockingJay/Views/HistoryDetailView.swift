@@ -25,12 +25,15 @@ struct HistoryDetailView: View {
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .glowCard(padding: 14)
+                .padding(8)
             }
+            .padding(-8)
             if let madeBy { Hint(madeBy) }
             if let problem { Text(problem).font(.callout).foregroundStyle(.red) }
             HStack {
                 if let text = record.bestText {
-                    Button("Copy") { model.services.inserter.copyToClipboard(text) }.keyboardShortcut(.defaultAction)
+                    Button("Copy") { model.services.inserter.copyToClipboard(text) }.mainAction()
                 }
                 if record.hasAudio {
                     Button(replayer.playing == record.id ? "Stop" : "Listen") { listen() }

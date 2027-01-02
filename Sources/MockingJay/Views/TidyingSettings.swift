@@ -41,6 +41,7 @@ struct TidyingSettings: View {
             }
         }
         .formStyle(.grouped)
+        .scrollContentBackground(.hidden)
         .onAppear { ollamaModel = model.preferences.ollamaModel }
     }
 
