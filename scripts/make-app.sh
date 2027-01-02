@@ -43,7 +43,10 @@ for item in "$bin"/*.bundle; do
   [ -e "$item" ] && cp -R "$item" "$app/Contents/Resources/"
 done
 # The main app reads its model list from here. The probe has no models.
-if [ "$product" = MockingJay ]; then cp models/catalogue.json "$app/Contents/Resources/catalogue.json"; fi
+if [ "$product" = MockingJay ]; then
+  cp models/catalogue.json "$app/Contents/Resources/catalogue.json"
+  cp scripts/update-mac.sh "$app/Contents/Resources/update-mac.sh"
+fi
 for item in "$bin"/*.framework "$bin"/*.dylib; do
   # Only what this product links to, so the probe does not carry the speech libraries.
   if [ -e "$item" ] && otool -L "$bin/$product" | grep -qF "$(basename "$item")"; then
@@ -67,6 +70,10 @@ set_plist CFBundlePackageType -string APPL
 set_plist CFBundleInfoDictionaryVersion -string 6.0
 set_plist CFBundleShortVersionString -string "${APP_VERSION:-0.1}"
 set_plist CFBundleVersion -string "$(date +%Y%m%d%H%M)"
+# Lets the updater see what is installed. Left out when the code has changes that were never committed.
+if commit="$(git rev-parse HEAD 2>/dev/null)" && [ -z "$(git status --porcelain -- Sources models scripts Package.swift)" ]; then
+  set_plist MockingJayCommit -string "$commit"
+fi
 set_plist LSMinimumSystemVersion -string 15.0
 set_plist NSHighResolutionCapable -bool true
 set_plist NSPrincipalClass -string NSApplication

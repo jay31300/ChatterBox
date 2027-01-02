@@ -1,0 +1,21 @@
+name: updater
+# Installs the app, then updates it for real, with a certificate made for the run.
+on:
+  push:
+    branches: ["claude/**", main]
+    paths: [scripts/**, .github/workflows/updater.yml, "Sources/MockingJay/App/Updater.swift"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  update:
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - run: scripts/test-update.sh
+      - if: always()
+        run: |
+          tail -60 "$HOME/Library/Logs/MockingJay Update.log" || true
+          ls ~/Library/Logs/DiagnosticReports 2>/dev/null || true
