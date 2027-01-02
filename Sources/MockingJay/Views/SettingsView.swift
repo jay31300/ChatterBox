@@ -1,3 +1,4 @@
+import MockingJayMac
 import SwiftUI
 
 enum SettingsPage: String, CaseIterable, Identifiable {
@@ -37,6 +38,9 @@ struct SettingsView: View {
             List(SettingsPage.allCases, selection: $page) { page in
                 Label(page.title, systemImage: page.symbol).tag(page)
             }
+            .scrollContentBackground(.hidden)
+            .safeAreaInset(edge: .top, alignment: .leading) { Masthead().padding(.horizontal, 10).padding(.bottom, 4) }
+            .background(KeyGlow())
             .navigationSplitViewColumnWidth(min: 170, ideal: 190, max: 220)
         } detail: {
             VStack(spacing: 0) {
@@ -47,13 +51,15 @@ struct SettingsView: View {
                         Button("OK") { model.notice = nil }
                     }
                     .padding(12)
-                    .background(.quaternary)
+                    .background(Color(nsColor: Glow.halo).opacity(0.2))
                 }
                 content
             }
+            .background(KeyGlow())
             .navigationTitle((page ?? .general).title)
         }
         .frame(minWidth: 680, minHeight: 440)
+        .tint(Color(nsColor: Glow.button))
         .task {
             while !Task.isCancelled {
                 model.refreshFacts()
@@ -93,5 +99,6 @@ struct ModelSettings: View {
             }
         }
         .formStyle(.grouped)
+        .scrollContentBackground(.hidden)
     }
 }

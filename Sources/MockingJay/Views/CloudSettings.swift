@@ -42,6 +42,7 @@ struct CloudSettings: View {
             }
         }
         .formStyle(.grouped)
+        .scrollContentBackground(.hidden)
     }
 
     private var hasCleanupKey: Bool { model.savedKeys.contains(.cerebras) || model.savedKeys.contains(.groq) }

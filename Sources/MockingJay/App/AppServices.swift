@@ -61,9 +61,9 @@ final class AppServices {
         let meter = LevelMeter()
         microphone = MicrophoneCapture(meter: meter)
         inserter = PasteInserter(context: context)
-        // Amber marks a development build, which can run beside the real one.
-        let amber = NSColor(srgbRed: 1, green: 0.72, blue: 0.3, alpha: 1)
-        panel = PillPanel(meter: meter, accent: AppFolder.isDevelopment ? amber : PillPanel.defaultAccent)
+        // Paler bars mark a development build, which can run beside the real one.
+        let sky = NSColor(srgbRed: 0.1, green: 0.58, blue: 0.9, alpha: 1)
+        panel = PillPanel(meter: meter, accent: AppFolder.isDevelopment ? sky : PillPanel.defaultAccent)
 
         let (signals, output) = AsyncStream.makeStream(of: Signal.self)
         self.signals = signals

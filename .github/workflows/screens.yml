@@ -1,0 +1,21 @@
+name: screens
+# Photographs the windows and the pill, with made-up words, so a design change can be looked at.
+on:
+  push:
+    branches: ["claude/**", main]
+    paths: ["Sources/MockingJay/Views/**", "Sources/MockingJayMac/Pill*", "Sources/MockingJayMac/Halo*", "Sources/MockingJayMac/Glow*", "design/**", "Tests/MockingJayAppTests/ScreenshotTests.swift", .github/workflows/screens.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  screens:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          CB_SCREENSHOTS="$PWD/screens" swift test --filter ScreenshotTests 2>&1 | tail -60
+        shell: bash -eo pipefail {0}
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: screens, path: screens, if-no-files-found: ignore }

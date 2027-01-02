@@ -37,6 +37,9 @@ enum PillLayout {
     static let barCount = 7
     static let barWidth: CGFloat = 4
     static let barGap: CGFloat = 4
+    /// The bird stands beside the bars, so that the pill is plainly MockingJay's.
+    static let birdSize: CGFloat = 26
+    static let birdGap: CGFloat = 8
     static let restingHandle = CGSize(width: 32, height: 5)
 
     /// Fixed for each kind of display, so the window hardly ever has to move. Moving it is slow.
@@ -44,7 +47,7 @@ enum PillLayout {
         switch display {
         case .hidden, .resting, .starting, .listening, .listeningWithCancel, .handsFree, .working,
              .originalUsed:
-            CGSize(width: 148, height: 38)
+            CGSize(width: 168, height: 38)
         case .noSound, .passwordField, .message:
             CGSize(width: 380, height: 46)
         case .notInserted:
@@ -108,6 +111,22 @@ enum PillLayout {
     /// Rises quickly and falls slowly, which looks steadier than the raw level.
     static func smooth(_ shown: Float, towards level: Float) -> Float {
         shown + (level - shown) * (level > shown ? 0.5 : 0.14)
+    }
+
+    /// How bright the light around the pill starts. Without bars, as under Reduce Motion, it stays there.
+    static func brightness(for display: PillDisplay) -> CGFloat {
+        switch display {
+        case .hidden: 0
+        case .resting: 0.35
+        case .starting, .working, .originalUsed: 0.5
+        case .listening, .listeningWithCancel, .handsFree: 0.75
+        case .notInserted, .noSound, .passwordField, .message: 0.65
+        }
+    }
+
+    /// The light swells with the voice, and never goes out while the microphone is on.
+    static func brightness(level: Float) -> CGFloat {
+        0.45 + 0.55 * CGFloat(min(max(level, 0), 1))
     }
 
     /// What VoiceOver says. Nil for states that need no comment.
