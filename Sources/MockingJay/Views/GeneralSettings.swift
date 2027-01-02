@@ -63,6 +63,7 @@ struct GeneralSettings: View {
             }
         }
         .formStyle(.grouped)
+        .scrollContentBackground(.hidden)
         .task {
             microphones = await model.services.microphone.availableDevices().map { Microphone(id: $0.uid, name: $0.name) }
         }

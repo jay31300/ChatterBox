@@ -1,4 +1,5 @@
 import AppKit
+import MockingJayMac
 import SwiftUI
 
 /// Opens each window once and brings it forward when asked for again.
@@ -28,11 +29,18 @@ final class WindowManager: NSObject, NSWindowDelegate {
         window.title = kind.title
         window.styleMask = kind.canResize ? [.titled, .closable, .miniaturizable, .resizable] : [.titled, .closable]
         window.setContentSize(kind.size)
+        Self.dress(window)
         window.isReleasedWhenClosed = false
         window.delegate = self
         window.center()
         if kind.canResize { window.setFrameAutosaveName(kind.rawValue) }
         return window
+    }
+
+    /// Carries the glow up behind the title.
+    static func dress(_ window: NSWindow) {
+        window.backgroundColor = Glow.top
+        window.titlebarAppearsTransparent = true
     }
 
     private func content(of kind: AppWindow) -> NSViewController {

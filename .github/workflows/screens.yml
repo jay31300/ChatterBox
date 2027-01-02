@@ -1,0 +1,29 @@
+name: screens
+# Photographs the windows and the pill, with made-up words, so a design change can be looked at.
+on:
+  push:
+    branches: ["claude/**", main]
+    paths: ["Sources/MockingJay/Views/**", "Sources/MockingJayMac/Pill*", "Sources/MockingJayMac/Halo*", "Sources/MockingJayMac/Glow*", "design/**", Sources/MockingJayMac/BirdMark.swift, "Tests/MockingJayAppTests/ScreenshotTests.swift", .github/workflows/screens.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  screens:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          CB_SCREENSHOTS="$PWD/screens" swift test --filter ScreenshotTests 2>&1 | tail -60
+        shell: bash -eo pipefail {0}
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: screens, path: screens, if-no-files-found: ignore }
+      # The pictures hold made-up words only, so small copies can also go in the public log.
+      - name: Small copies for the log
+        run: |
+          for file in screens/*.png; do
+            name="$(basename "$file" .png)"
+            sips -s format jpeg -s formatOptions 75 -Z 1100 "$file" --out "$name.jpg" >/dev/null
+            echo "PICTURE $name"; base64 -b 2000 -i "$name.jpg"; echo "END"
+          done

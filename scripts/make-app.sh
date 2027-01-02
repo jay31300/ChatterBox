@@ -56,6 +56,8 @@ else
   rmdir "$app/Contents/Frameworks"
 fi
 
+cp design/AppIcon.icns "$app/Contents/Resources/AppIcon.icns"
+
 plist="$app/Contents/Info.plist"
 set_plist() { plutil -insert "$1" "$2" "$3" "$plist"; }
 plutil -create xml1 "$plist"
@@ -63,6 +65,7 @@ set_plist CFBundleExecutable -string "$product"
 set_plist CFBundleIdentifier -string "$bundle_id"
 set_plist CFBundleName -string "$name"
 set_plist CFBundleDisplayName -string "$name"
+set_plist CFBundleIconFile -string AppIcon
 set_plist CFBundlePackageType -string APPL
 set_plist CFBundleInfoDictionaryVersion -string 6.0
 set_plist CFBundleShortVersionString -string "${APP_VERSION:-0.1}"

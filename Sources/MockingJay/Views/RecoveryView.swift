@@ -21,7 +21,7 @@ struct RecoveryView: View {
                         model.openWindow(.history)
                         close()
                     }
-                    Button("Close") { close() }.keyboardShortcut(.defaultAction)
+                    Button("Close") { close() }.mainAction()
                 }
             } else {
                 Text(count == 1 ? "One recording was saved but never turned into text. It was made \(when)."
@@ -39,7 +39,7 @@ struct RecoveryView: View {
                     Spacer()
                     Button("Not Now") { close() }
                     Button("Turn Into Text") { recover() }
-                        .keyboardShortcut(.defaultAction)
+                        .mainAction()
                         .disabled(!model.plan.canListen)
                 }
                 .disabled(isWorking)
@@ -47,6 +47,7 @@ struct RecoveryView: View {
         }
         .padding(22)
         .frame(width: 460, height: 260, alignment: .topLeading)
+        .glowWindow()
     }
 
     private var when: String {

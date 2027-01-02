@@ -44,6 +44,7 @@ struct PrivacySettings: View {
             }
         }
         .formStyle(.grouped)
+        .scrollContentBackground(.hidden)
         .confirmationDialog("Delete everything you have dictated?", isPresented: $isConfirmingDelete) {
             DeleteEverythingButton(model: model)
         } message: {
