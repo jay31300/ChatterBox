@@ -107,10 +107,20 @@ JS
 
 open_app() { open "$app" --args "$@" >>"$log" 2>&1; }
 
+# macOS checks a new app before its first start, which can take a while, so only closing counts as
+# a fault straight away.
 stays_open() {
-  local second
-  for second in 1 2 3 4 5; do is_running && break; sleep 1; done
-  for second in 1 2 3 4 5 6 7 8; do is_running || return 1; sleep 1; done
+  local waited=0 second
+  until is_running; do
+    waited=$((waited + 1))
+    if [ $waited -gt 60 ]; then echo "It did not start within a minute." >>"$log"; return 1; fi
+    sleep 1
+  done
+  echo "It started after about $waited seconds." >>"$log"
+  for second in 1 2 3 4 5 6 7 8; do
+    sleep 1
+    if ! is_running; then echo "It closed after about $second seconds." >>"$log"; return 1; fi
+  done
 }
 
 install() {
@@ -137,7 +147,7 @@ install() {
 
   step "Opening the new version"
   open_app
-  stays_open || put_back "The new version closed as soon as it opened."
+  stays_open || put_back "The new version did not open properly."
   step "Updated"
 }
 
