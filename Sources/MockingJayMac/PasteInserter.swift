@@ -38,18 +38,24 @@ public final class PasteInserter: TextInserter {
         public var swapWindow = Duration.seconds(30)
         /// In seconds. A slow app costs this much at most before text goes in unfitted.
         public var longestLookAroundCursor = 0.03
+        /// In seconds. Only for browsers, and spent at most once per insertion.
+        public var longestLookForSite = 0.05
         public init() {}
     }
 
     private struct LastInsertion {
         var text: String
         var target: InsertionTarget
+        /// What the text was styled for, which for a website differs from the browser's own category.
+        var category: AppCategory
         var method: InsertionMethod
         var at: ContinuousClock.Instant
         var before: TextPosition?
         var after: TextPosition?
         /// Whether we put a space in front, so that a swap can do the same.
         var hadSpaceAdded = false
+        var droppedStop = false
+        var paidStop = false
         /// False once any key is pressed. Return, for one, may have sent the message and emptied the field.
         var isBesideCursor = true
     }
@@ -64,7 +70,13 @@ public final class PasteInserter: TextInserter {
     public var overrides: InsertionOverrides
     /// Set to `.spacingOnly` when clean-up is off, so that no word is changed.
     public var fitting = CursorFitting.full
+    /// The writing style for each kind of app.
+    public var styles = AppStyles()
+    /// Whether a browser may be asked which website is open, so that webmail counts as email.
+    public var recognisesSites = true
     public var timing = Timing()
+    /// Told about every change we make to a field, so that it is not taken for the user's own.
+    public var onFieldChange: (@MainActor (FieldChange) -> Void)?
 
     private let context: AppContext
     private let pasteboard: NSPasteboard
@@ -100,23 +112,29 @@ public final class PasteInserter: TextInserter {
             return refuse(refusal, text)
         }
         let target = current ?? expected
-        let fitted = await fit(text, in: target)
+        let category = await styleCategory(target)
+        let fitted = await fit(text, in: target, as: category)
         last = nil
+        onFieldChange?(.starting)
 
         var method = overrides.method(for: target.bundleID, control: control)
-        var report = await attempt(method, fitted, in: target)
+        var report = await attempt(method, fitted.text, in: target)
         if method == .accessibility, !report.wasSent, report.problem == .notSupportedHere {
             // Nothing was sent, so trying the menu instead cannot insert the text twice.
             method = .pasteMenuItem
-            report = await attempt(method, fitted, in: target)
+            report = await attempt(method, fitted.text, in: target)
         }
-        last?.hadSpaceAdded = CursorFitPlan.addsSpace(fitted, to: text)
+        noteFit(fitted, of: text)
+        last?.category = category
         guard report.wasSent else {
             return refuse(Self.refusal(for: report.problem), text)
         }
-        if report.isConfirmed { return .confirmed }
+        if report.isConfirmed {
+            reportInsertion()
+            return .confirmed
+        }
         // A paste leaves its text on the clipboard by itself when nothing read it.
-        if !method.usesClipboard { copyToClipboard(fitted) }
+        if !method.usesClipboard { copyToClipboard(fitted.text) }
         return .unconfirmed
     }
 
@@ -125,14 +143,17 @@ public final class PasteInserter: TextInserter {
         guard let last, last.method.usesClipboard, await isUntouched(last) else { return giveUpSwap(text) }
         // Read before Undo, while our text marks the exact place. Nothing about it is kept.
         let fitted = CursorFitPlan.fitSwap(
-            text, category: last.target.category,
+            text, style: styles[last.category], category: last.category,
             around: await textAround(last.target, skipping: last.text.utf16.count, limit: 0.1),
-            hadSpaceAdded: last.hadSpaceAdded, fitting: fitting)
+            hadSpaceAdded: last.hadSpaceAdded, paidStop: last.paidStop, fitting: fitting)
+        onFieldChange?(.starting)
         guard await undo(last) else { return giveUpSwap(text) }
         self.last = nil
-        let report = await attempt(last.method, fitted, in: last.target)
-        self.last?.hadSpaceAdded = CursorFitPlan.addsSpace(fitted, to: text)
+        let report = await attempt(last.method, fitted.text, in: last.target)
+        noteFit(fitted, of: text)
+        self.last?.category = last.category
         if !report.wasSent { copyToClipboard(text) }
+        if report.isConfirmed { reportInsertion() }
         return report.isConfirmed
     }
 
@@ -182,18 +203,37 @@ public final class PasteInserter: TextInserter {
         return report
     }
 
+    private func reportInsertion() {
+        guard let last else { return }
+        onFieldChange?(.inserted(InsertedText(text: last.text, target: last.target, before: last.before)))
+    }
+
     // MARK: Fitting to the cursor
 
-    private func fit(_ text: String, in target: InsertionTarget) async -> String {
+    private func noteFit(_ fitted: FittedText, of text: String) {
+        last?.hadSpaceAdded = CursorFitPlan.addsSpace(fitted.text, to: text)
+        last?.droppedStop = fitted.droppedStop
+        last?.paidStop = fitted.paidStop
+    }
+
+    /// Only the kind of site is learnt. Its address is dropped at once.
+    private func styleCategory(_ target: InsertionTarget) async -> AppCategory {
+        guard recognisesSites, fitting == .full, target.category == .other,
+              Permissions.canControl(bundleID: target.bundleID) else { return target.category }
+        return await AXBridge.siteCategory(processID: target.processID, limit: timing.longestLookForSite) ?? .other
+    }
+
+    private func fit(_ text: String, in target: InsertionTarget, as category: AppCategory) async -> FittedText {
         let around = await textAround(target, limit: timing.longestLookAroundCursor)
         // Looked up after the wait, in case a key press has just cleared it.
         let previous = last.flatMap { last -> CursorFitPlan.Previous? in
             guard last.isBesideCursor else { return nil }
             return CursorFitPlan.Previous(
                 text: last.text, from: last.target, to: target, age: ContinuousClock.now - last.at,
-                charactersAfterwards: last.after?.characters)
+                charactersAfterwards: last.after?.characters, droppedStop: last.droppedStop)
         }
-        return CursorFitPlan.fit(text, category: target.category, around: around, previous: previous, fitting: fitting)
+        return CursorFitPlan.fit(
+            text, style: styles[category], category: category, around: around, previous: previous, fitting: fitting)
     }
 
     private func textAround(_ target: InsertionTarget, skipping: Int = 0, limit: Double) async -> CursorText? {
@@ -258,7 +298,8 @@ public final class PasteInserter: TextInserter {
         }
         report.isConfirmed = true
         live?.isConfirmed = true
-        last = LastInsertion(text: text, target: target, method: method, at: sentAt, before: before)
+        last = LastInsertion(
+            text: text, target: target, category: target.category, method: method, at: sentAt, before: before)
 
         // The result goes back at once. Tidying up carries on behind it.
         let settle = verdict == .landed ? timing.settleAfterRead : timing.settleWhenUnsure
@@ -329,7 +370,8 @@ public final class PasteInserter: TextInserter {
         report.fieldChanged = Self.changed(before, after)
         report.isConfirmed = report.fieldChanged == true
         last = LastInsertion(
-            text: pieces.joined(), target: target, method: .typedUnicode, at: startedAt, before: before, after: after)
+            text: pieces.joined(), target: target, category: target.category, method: .typedUnicode, at: startedAt,
+            before: before, after: after)
         return report
     }
 
@@ -350,7 +392,8 @@ public final class PasteInserter: TextInserter {
         report.isConfirmed = report.fieldChanged == true
         if report.fieldChanged != false {
             last = LastInsertion(
-                text: text, target: target, method: .accessibility, at: .now, before: before, after: after)
+                text: text, target: target, category: target.category, method: .accessibility, at: .now,
+                before: before, after: after)
         }
         return report
     }

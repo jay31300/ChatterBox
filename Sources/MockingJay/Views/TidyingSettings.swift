@@ -23,6 +23,7 @@ struct TidyingSettings: View {
                 }
             }
             if model.settings.cleanupLevel != .none {
+                StyleSettings(preferences: $model.preferences)
                 Section("On this Mac") {
                     Picker("Use", selection: $model.preferences.localCleanup) {
                         Text("Recommended model").tag(LocalCleanupChoice.automatic)

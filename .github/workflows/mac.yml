@@ -22,9 +22,23 @@ jobs:
       - run: swift build --build-tests 2>&1 | tail -150
         shell: bash -eo pipefail {0}
       - run: |
-          status=0; swift test --skip-build > test.log 2>&1 || status=$?
-          grep -E "✘|Test run with|error:" test.log || tail -50 test.log
+          status=0; swift test --skip-build --skip RealApps > test.log 2>&1 || status=$?
+          grep -E "✘|➜|CB-FIELD|Test run with|error:|[Ff]atal|[Ss]ignal" test.log || tail -50 test.log
+          if [ $status != 0 ]; then echo "Last lines:"; tail -15 test.log; fi
           exit $status
+      # By themselves, because they take over the screen. Printed as they go, so a hang shows where it stopped.
+      - name: Corrections in real apps
+        timeout-minutes: 8
+        run: |
+          # Says what the tests are stuck on, if they are still going near the limit.
+          ( sleep 420; for p in $(pgrep -f "swiftpm-testing|xctest"); do
+              sample $p 1 -file stuck.txt > /dev/null 2>&1; grep -m 1 -A 70 com.apple.main-thread stuck.txt | cut -c1-180
+            done ) &
+          export CB_NOTES=$PWD/notes.txt; : > $CB_NOTES; tail -f $CB_NOTES &
+          trap 'sleep 1; kill %1 %2' EXIT
+          swift test --skip-build --filter RealApps 2>&1 | grep --line-buffered -E "✘|✔|CB-|error:|[Ff]atal|[Ss]ignal"
+          exit ${PIPESTATUS[0]}
+        shell: bash {0}
   apps:
     runs-on: macos-26
     timeout-minutes: 40

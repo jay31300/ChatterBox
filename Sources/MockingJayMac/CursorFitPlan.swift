@@ -16,6 +16,15 @@ public enum CursorFitting: Sendable, Equatable {
     case spacingOnly
 }
 
+/// A dictation as it will go in.
+struct FittedText: Sendable, Equatable {
+    var text: String
+    /// The casual style left off the last full stop. If more is dictated after it, the stop is owed.
+    var droppedStop = false
+    /// Begins with the full stop that the dictation before it was owed.
+    var paidStop = false
+}
+
 /// Decides how a dictation is fitted to what surrounds it.
 enum CursorFitPlan {
     /// Enough to see the end of the last sentence and any open quotation mark.
@@ -28,13 +37,16 @@ enum CursorFitPlan {
         var tail: String
         /// Whether the field admitted to holding text after that insertion.
         var fieldShowedText: Bool
+        /// See `FittedText.droppedStop`.
+        var droppedStop: Bool
 
         init?(text: String, from old: InsertionTarget, to new: InsertionTarget,
-              age: Duration, charactersAfterwards: Int?) {
+              age: Duration, charactersAfterwards: Int?, droppedStop: Bool = false) {
             guard age < CursorFitPlan.memory, old.processID == new.processID, old.bundleID == new.bundleID,
                   FieldIdentity.isSame(old.elementID, new.elementID), !text.isEmpty else { return nil }
             tail = String(text.suffix(CursorFitPlan.reach))
             fieldShowedText = (charactersAfterwards ?? 0) > 0
+            self.droppedStop = droppedStop
         }
     }
 
@@ -52,15 +64,57 @@ enum CursorFitPlan {
             // Two dictations in a row must still not run together, and a space is all that needs.
             return spaced(text, after: previous?.tail)
         }
-        var before = around?.before
-        if before == nil { before = previous?.tail }
-        if around == CursorText(before: "", after: ""), let previous, !previous.fieldShowedText {
-            // Some editors report an empty field whatever is in it. We know we just put text there.
-            before = previous.tail
-        }
+        let before = textBefore(around, previous)
         if fitting == .spacingOnly { return spaced(text, after: before) }
         let fitted = CursorFit.fit(text, before: before, after: around?.after)
         return fitted.isEmpty ? text : fitted
+    }
+
+    private static func textBefore(_ around: CursorText?, _ previous: Previous?) -> String? {
+        guard let before = around?.before else { return previous?.tail }
+        if around == CursorText(before: "", after: ""), let previous, !previous.fieldShowedText {
+            // Some editors report an empty field whatever is in it. We know we just put text there.
+            return previous.tail
+        }
+        return before
+    }
+
+    /// Fits a dictation and gives it the style of the app. With clean-up off, or in code, no style applies.
+    static func fit(
+        _ text: String, style: WritingStyle, category: AppCategory, around: CursorText?, previous: Previous?,
+        fitting: CursorFitting = .full
+    ) -> FittedText {
+        let before = textBefore(around, previous)
+        // Only when our own text is certainly what the cursor is touching.
+        let owesStop = previous.map { $0.droppedStop && before?.hasSuffix($0.tail) == true } ?? false
+        return fit(text, style: style, category: category, around: around, before: before, owesStop: owesStop,
+                   fitting: fitting) { fit($0, category: category, around: around, previous: previous, fitting: fitting) }
+    }
+
+    private static func fit(
+        _ text: String, style: WritingStyle, category: AppCategory, around: CursorText?, before: String?,
+        owesStop: Bool, fitting: CursorFitting, plainly: (String) -> String
+    ) -> FittedText {
+        guard fitting == .full, readsSurroundings(category) else { return FittedText(text: plainly(text)) }
+        var styled = text
+        if style == .formal {
+            styled = FormalStyle.apply(
+                text, isEmail: category == .email, startsMessage: before?.allSatisfy(\.isWhitespace) ?? true)
+        }
+        var result = FittedText(text: "")
+        if owesStop, let before, styled.first.map({ $0.isLetter || $0.isNumber }) == true {
+            result.text = "." + CursorFit.fit(styled, before: before + ".", after: around?.after)
+            result.paidStop = true
+        } else {
+            result.text = plainly(styled)
+        }
+        // With text after the cursor, a missing full stop would run two sentences together.
+        if style == .casual, around?.after?.allSatisfy(\.isWhitespace) ?? true,
+           let shorter = CursorFit.withoutLastStop(result.text) {
+            result.text = shorter
+            result.droppedStop = true
+        }
+        return result
     }
 
     /// Fits the other version of a dictation into the place the first one was in.
@@ -72,6 +126,19 @@ enum CursorFitPlan {
             return fit(text, category: category, around: around, previous: nil, fitting: fitting)
         }
         return hadSpaceAdded && text.first?.isWhitespace == false ? " " + text : text
+    }
+
+    /// The same, in the style of the app. `paidStop` says whether the first version began with a full stop.
+    static func fitSwap(
+        _ text: String, style: WritingStyle, category: AppCategory, around: CursorText?, hadSpaceAdded: Bool,
+        paidStop: Bool, fitting: CursorFitting = .full
+    ) -> FittedText {
+        // Unreadable, so assume the message started with the first version unless that was joined on.
+        let before = around?.before ?? (hadSpaceAdded || paidStop ? " -" : nil)
+        return fit(text, style: style, category: category, around: around, before: before, owesStop: paidStop,
+                   fitting: fitting) {
+            fitSwap($0, category: category, around: around, hadSpaceAdded: hadSpaceAdded, fitting: fitting)
+        }
     }
 
     /// Borrows the full rules to decide on the space, then leaves everything else alone.

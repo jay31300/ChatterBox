@@ -1,4 +1,5 @@
 import ApplicationServices
+import MockingJayCore
 import Foundation
 import Synchronization
 
@@ -84,6 +85,47 @@ enum AXBridge {
             else { return nil }
             return CursorText(
                 before: text(focused, ranges.before), after: ranges.after.flatMap { text(focused, $0) })
+        }
+    }
+
+    /// What kind of website holds the focused field, or nil if it is not a known one. The address
+    /// never leaves this function.
+    static func siteCategory(processID: pid_t, limit: Double) async -> AppCategory? {
+        guard !OwnWindow.isOurs(processID) else { return nil }
+        return await run(within: limit) { deadline in
+            func allowed(_ element: AXUIElement) -> Bool {
+                let left = (deadline - ContinuousClock.now) / Duration.seconds(1)
+                guard left > 0.001 else { return false }
+                return AXUIElementSetMessagingTimeout(element, Float(left)) == .success
+            }
+            let app = AXUIElementCreateApplication(processID)
+            guard allowed(app), var current = element(app, kAXFocusedUIElementAttribute),
+                  allowed(current), attributeNames(current).contains("AXDOMIdentifier") else { return nil }
+            // Pages can hold frames with addresses of their own, so look past any that mean nothing.
+            for _ in 0..<100 {
+                guard allowed(current) else { return nil }
+                if string(current, kAXRoleAttribute) == "AXWebArea",
+                   let address = copy(current, kAXURLAttribute) as? URL,
+                   let category = AppCategories.category(forSite: address) { return category }
+                guard allowed(current), let parent = element(current, kAXParentAttribute) else { return nil }
+                current = parent
+            }
+            return nil
+        }
+    }
+
+    /// Lets `work` read the focused field, if it is still the one named and is not a password box.
+    /// The caller must keep no more of the text than it needs.
+    static func readText<T: Sendable>(
+        processID: pid_t, elementID: String?,
+        _ work: @escaping @Sendable (TextPosition, (Range<Int>) -> String?) -> T?
+    ) async -> T? {
+        guard !OwnWindow.isOurs(processID), let elementID else { return nil }
+        return await run {
+            guard let reading = focus(processID), FieldIdentity.isSame(elementID, reading.elementID),
+                  reading.subrole != "AXSecureTextField", let position = reading.position,
+                  let element = focusedElement(processID) else { return nil }
+            return work(position) { $0.isEmpty ? "" : string(element, in: $0) }
         }
     }
 

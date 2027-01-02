@@ -27,6 +27,8 @@ public struct AppSettings: Sendable, Codable, Equatable {
     public var audioRetention = AudioRetention.days(14)
     /// Nil keeps text until it is deleted.
     public var textRetentionDays: Int?
+    /// Suggested words the user said no to, in lower case. Kept here because this file is encrypted.
+    public var declinedWords: [String] = []
 
     public var allowsCloudSpeech: Bool { cloudSpeechEnabled && !nothingLeavesThisMac }
     public var allowsCloudCleanup: Bool { cloudCleanupEnabled && !nothingLeavesThisMac }
@@ -47,6 +49,7 @@ public struct AppSettings: Sendable, Codable, Equatable {
         try read(.hotkey, into: &hotkey)
         try read(.hotkeyMode, into: &hotkeyMode)
         try read(.audioRetention, into: &audioRetention)
+        try read(.declinedWords, into: &declinedWords)
         textRetentionDays = try values.decodeIfPresent(Int.self, forKey: .textRetentionDays)
     }
 }

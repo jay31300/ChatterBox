@@ -1,4 +1,5 @@
 import MockingJayCore
+import Foundation
 
 /// What kind of writing each app is for. Unknown apps get no special treatment.
 public enum AppCategories {
@@ -42,6 +43,28 @@ public enum AppCategories {
     }()
 
     private static let prefixes: [(String, AppCategory)] = [("com.jetbrains.", .code)]
+
+    /// Exact hosts only, so that a lookalike address is never taken for the real one.
+    private static let sites: [String: AppCategory] = [
+        "mail.google.com": .email, "outlook.live.com": .email, "outlook.office.com": .email,
+        "outlook.office365.com": .email, "outlook.cloud.microsoft": .email, "mail.yahoo.com": .email,
+        "mail.proton.me": .email, "app.fastmail.com": .email,
+        "app.slack.com": .workChat, "teams.microsoft.com": .workChat, "teams.cloud.microsoft": .workChat,
+        "chat.google.com": .workChat,
+        "web.whatsapp.com": .personalChat, "web.telegram.org": .personalChat, "www.messenger.com": .personalChat,
+        "teams.live.com": .personalChat, "discord.com": .personalChat,
+        "claude.ai": .aiChat, "chatgpt.com": .aiChat, "gemini.google.com": .aiChat, "www.perplexity.ai": .aiChat,
+        "docs.google.com": .document, "www.notion.so": .document,
+    ]
+
+    /// Nil for a site we do not know.
+    static func category(forSite address: URL) -> AppCategory? {
+        guard address.scheme?.lowercased() == "https", let host = address.host()?.lowercased() else { return nil }
+        // Google Chat also lives inside Gmail.
+        if host == "mail.google.com",
+           address.path().hasPrefix("/chat") || address.fragment()?.hasPrefix("chat") == true { return .workChat }
+        return sites[host]
+    }
 
     public static func category(for bundleID: String) -> AppCategory {
         let key = bundleID.lowercased()

@@ -1,3 +1,4 @@
+import MockingJayCore
 import MockingJayMac
 import Foundation
 
@@ -22,11 +23,16 @@ struct AppPreferences: Codable, Equatable, Sendable {
     var pillDock = PillDock.bottom
     var showsRestingPill = true
     var playsSounds = true
+    /// Offer to add a word to the dictionary after it is corrected in another app.
+    var suggestsWords = true
     /// Nil chooses automatically, which avoids a Bluetooth headset's microphone.
     var microphoneUID: String?
     var localCleanup = LocalCleanupChoice.automatic
     var ollamaModel = AppPreferences.defaultOllamaModel
     var cloudCleanupHost = CloudCleanupHost.cerebras
+    var styles = AppStyles()
+    /// Ask the browser which site is open, so that webmail is styled as email.
+    var recognisesSites = true
 
     // Set-up steps that macOS cannot tell us about.
     var keepsGlobeKey = false
@@ -45,10 +51,13 @@ struct AppPreferences: Codable, Equatable, Sendable {
         read(.pillDock, into: &pillDock)
         read(.showsRestingPill, into: &showsRestingPill)
         read(.playsSounds, into: &playsSounds)
+        read(.suggestsWords, into: &suggestsWords)
         microphoneUID = try? values.decodeIfPresent(String.self, forKey: .microphoneUID)
         read(.localCleanup, into: &localCleanup)
         read(.ollamaModel, into: &ollamaModel)
         read(.cloudCleanupHost, into: &cloudCleanupHost)
+        read(.styles, into: &styles)
+        read(.recognisesSites, into: &recognisesSites)
         read(.keepsGlobeKey, into: &keepsGlobeKey)
         read(.skipsCleanupModel, into: &skipsCleanupModel)
         read(.hasPractised, into: &hasPractised)
