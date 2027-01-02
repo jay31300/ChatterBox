@@ -66,13 +66,14 @@ import Testing
     @Test func aCorrectionInTextEditIsNoticed() async throws {
         let desk = try await Desk()
         defer { desk.close() }
-        #expect(await desk.inserter.insert("I like Monking J a lot.", expecting: try desk.target()) == .confirmed)
+        let target = try await desk.target()
+        #expect(await desk.inserter.insert("I like Monking J a lot.", expecting: target) == .confirmed)
         try await Task.sleep(for: .seconds(1))
         try await desk.replace("Monking J", with: "MockingJay")
         try await Task.sleep(for: .seconds(3))
         #expect(desk.heard == [[word]])
 
-        // A second dictation must not hide a later correction to the first, or ask about itself.
+        // Changing it back takes the suggestion away.
         try await desk.replace("MockingJay", with: "Monking J")
         try await Task.sleep(for: .seconds(3))
         #expect(desk.heard == [[word], []])
@@ -81,7 +82,8 @@ import Testing
     @Test func aCorrectionSentStraightAwayIsNoticed() async throws {
         let desk = try await Desk()
         defer { desk.close() }
-        #expect(await desk.inserter.insert("I like Monking J a lot.", expecting: try desk.target()) == .confirmed)
+        let target = try await desk.target()
+        #expect(await desk.inserter.insert("I like Monking J a lot.", expecting: target) == .confirmed)
         try await Task.sleep(for: .seconds(1))
         try await desk.replace("Monking J", with: "MockingJay")
         try await Task.sleep(for: .milliseconds(1_200))
@@ -95,7 +97,8 @@ import Testing
     @Test func aSwapIsNotACorrection() async throws {
         let desk = try await Desk()
         defer { desk.close() }
-        #expect(await desk.inserter.insert("I like MockingJay a lot.", expecting: try desk.target()) == .confirmed)
+        let target = try await desk.target()
+        #expect(await desk.inserter.insert("I like MockingJay a lot.", expecting: target) == .confirmed)
         try await Task.sleep(for: .seconds(1))
         #expect(await desk.inserter.replaceLastInsertion(with: "I like Monking J a lot."))
         desk.watcher.noteKeyPress()

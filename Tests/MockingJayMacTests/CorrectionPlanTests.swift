@@ -16,7 +16,7 @@ import Testing
         TextPosition(characters: field.utf16.count, caret: caret ?? field.utf16.count, selected: 0)
     }
 
-    private func place(
+    private func locate(
         _ text: String, in field: String, caret: Int? = nil, before: TextPosition? = nil,
         earlier: CorrectionPlan.Place? = nil
     ) -> CorrectionPlan.Place? {
@@ -34,38 +34,38 @@ import Testing
     private let found = CorrectionFinder.Result.words([LearnedWord(term: "MockingJay", heardAs: "monking j")])
 
     @Test func findsTheDictationAtTheCaret() throws {
-        let place = try #require(place("I like Monking J.", in: "Hi 👋 I like Monking J."))
+        let place = try #require(locate("I like Monking J.", in: "Hi 👋 I like Monking J."))
         #expect(place.start == 6)
         #expect(words(place, now: "Hi 👋 I like MockingJay.") == found)
     }
 
     @Test func findsItAfterTheCaretHasMoved() {
         let before = TextPosition(characters: 3, caret: 3, selected: 0)
-        #expect(place("I like it.", in: "Hi I like it. Yes", before: before)?.start == 3)
-        #expect(place("I like it.", in: "Hi I like it. Yes") == nil)
+        #expect(locate("I like it.", in: "Hi I like it. Yes", before: before)?.start == 3)
+        #expect(locate("I like it.", in: "Hi I like it. Yes") == nil)
     }
 
     @Test func givesUpWhenTheFieldHoldsSomethingElse() {
-        #expect(place("I like it.", in: "I like it!") == nil)
-        #expect(place("I like it.", in: "") == nil)
+        #expect(locate("I like it.", in: "I like it!") == nil)
+        #expect(locate("I like it.", in: "") == nil)
     }
 
     @Test func followsTheDictationWhenTextBeforeItChanges() throws {
         let opening = String(repeating: "word ", count: 60)
-        let place = try #require(place("I like Monking J.", in: opening + "I like Monking J."))
+        let place = try #require(locate("I like Monking J.", in: opening + "I like Monking J."))
         #expect(words(place, now: opening + opening + "I like MockingJay.") == found)
         #expect(words(place, now: String(opening.dropLast(50)) + "I like MockingJay.") == found)
     }
 
     @Test func anEmptiedFieldMeansItWasSent() throws {
-        let place = try #require(place("I like Monking J.", in: "I like Monking J."))
+        let place = try #require(locate("I like Monking J.", in: "I like Monking J."))
         #expect(words(place, now: "") == .gone)
     }
 
     @Test func coversTheDictationBeforeAsWell() throws {
-        let first = try #require(place("I like Monking J.", in: "I like Monking J."))
+        let first = try #require(locate("I like Monking J.", in: "I like Monking J."))
         let field = "I like Monking J. It works."
-        let both = try #require(place(" It works.", in: field, earlier: first))
+        let both = try #require(locate(" It works.", in: field, earlier: first))
         #expect(both.start == 0)
         #expect(words(both, now: "I like MockingJay. It works.") == found)
     }
