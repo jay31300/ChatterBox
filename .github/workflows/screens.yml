@@ -3,7 +3,7 @@ name: screens
 on:
   push:
     branches: ["claude/**", main]
-    paths: ["Sources/MockingJay/Views/**", "Sources/MockingJayMac/Pill*", "Sources/MockingJayMac/Halo*", "Sources/MockingJayMac/Glow*", "design/**", "Tests/MockingJayAppTests/ScreenshotTests.swift", .github/workflows/screens.yml]
+    paths: ["Sources/MockingJay/Views/**", "Sources/MockingJayMac/Pill*", "Sources/MockingJayMac/Halo*", "Sources/MockingJayMac/Glow*", "design/**", Sources/MockingJayMac/BirdMark.swift, "Tests/MockingJayAppTests/ScreenshotTests.swift", .github/workflows/screens.yml]
   workflow_dispatch:
 permissions:
   contents: read
