@@ -64,7 +64,7 @@ struct Masthead: View {
 extension View {
     /// The one button that moves things along. Return presses it.
     func mainAction() -> some View {
-        buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
+        buttonStyle(.borderedProminent).tint(Color(nsColor: Glow.button)).keyboardShortcut(.defaultAction)
     }
 
     /// A lit panel on the glowing background.
@@ -77,6 +77,6 @@ extension View {
 
     /// For the outside of every window.
     func glowWindow() -> some View {
-        background(KeyGlow()).tint(Color(nsColor: Glow.button))
+        background(KeyGlow()).tint(Color(nsColor: Glow.accent))
     }
 }

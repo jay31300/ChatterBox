@@ -59,7 +59,7 @@ struct SettingsView: View {
             .navigationTitle((page ?? .general).title)
         }
         .frame(minWidth: 680, minHeight: 440)
-        .tint(Color(nsColor: Glow.button))
+        .tint(Color(nsColor: Glow.accent))
         .task {
             while !Task.isCancelled {
                 model.refreshFacts()
