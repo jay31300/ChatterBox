@@ -144,7 +144,7 @@ Version 1 is done when every “must” below passes on a real Mac.
 | --- | --- | --- |
 | F-21 | Snippets: a spoken phrase expands to saved text | Exact phrase matches only |
 | F-22 | Style by app type: email, work chat, personal, AI and code | Changes capitals, punctuation and spacing, never wording |
-| F-23 | Learn from corrections | Suggests a dictionary word after an edit and asks before saving |
+| F-23 | Learn from corrections | Suggests a dictionary word after an edit and asks before saving. Rewording, ordinary words and typing slips are not suggested |
 | F-24 | Edit selected text by voice, on a separate key | The original can be restored in one step |
 | F-25 | Use names visible near the cursor | Off by default; a receipt shows exactly which terms were used |
 | F-26 | Terminal and coding mode | Skips prose formatting; can insert a project file as `@path` |
@@ -427,6 +427,7 @@ MockingJay holds the most sensitive permission on a Mac, so it stores little, se
 | Spoken or on-screen text that tries to instruct the model | The clean-up model has no tools, its input is marked as data, and its output is checked |
 | A tampered model file | Pinned versions and checksums; downloads only from named sources |
 | Another program using the local model server | Bind to this Mac only; prefer a model running inside the app |
+| Reading a field to learn from corrections | Only the dictated text, up to 60 characters either side, and as much again as the field has grown or shrunk since, after a key press or click, for at most 2 minutes. Never in password boxes, terminals or code editors, or while Secure Input is on. Kept in memory only; just the word and how it was heard are saved, after a yes. Can be switched off |
 | A malicious update | Signed and notarised builds, signed update feed, keys kept out of the repository |
 | Lost or stolen Mac | FileVault check at set-up, encrypted database, delete-everything button |
 

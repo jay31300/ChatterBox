@@ -50,6 +50,7 @@ curl -fsSL https://raw.githubusercontent.com/jay31300/ChatterBox/claude/bold-ein
 Checked on GitHub's Macs:
 
 - It builds and its tests pass on macOS 26 and 27, and both apps open and stay running.
+- A word corrected in TextEdit after a dictation is noticed, offered and, after a yes, saved to the dictionary.
 - The app downloads its own models, recognises a recorded voice, saves encrypted history and hands over the text. That test uses a recording and a stand-in for the text field.
 
 Not proven on a real Mac yet:

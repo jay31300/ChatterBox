@@ -87,6 +87,21 @@ enum AXBridge {
         }
     }
 
+    /// Lets `work` read the focused field, if it is still the one named and is not a password box.
+    /// The caller must keep no more of the text than it needs.
+    static func readText<T: Sendable>(
+        processID: pid_t, elementID: String?,
+        _ work: @escaping @Sendable (TextPosition, (Range<Int>) -> String?) -> T?
+    ) async -> T? {
+        guard !OwnWindow.isOurs(processID), let elementID else { return nil }
+        return await run {
+            guard let reading = focus(processID), FieldIdentity.isSame(elementID, reading.elementID),
+                  reading.subrole != "AXSecureTextField", let position = reading.position,
+                  let element = focusedElement(processID) else { return nil }
+            return work(position) { $0.isEmpty ? "" : string(element, in: $0) }
+        }
+    }
+
     // MARK: Acting
 
     /// Replaces the selection, or inserts at the caret, without the clipboard.
