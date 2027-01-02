@@ -48,6 +48,8 @@ private let folder = ProcessInfo.processInfo.environment["CB_SCREENSHOTS"]
             model.services.store.replace(with: nil)
             try await photograph(OnboardingView(model: model) {}, size: NSSize(width: 640, height: 560), "set-up-\(suffix)", output)
             try await photograph(SettingsView(model: model), size: NSSize(width: 760, height: 560), "settings-\(suffix)", output)
+            try await photograph(TidyingSettings(model: model).glowWindow(), size: NSSize(width: 560, height: 760), "tidying-\(suffix)", output)
+            try await photograph(DictionarySettings(model: model).glowWindow(), size: NSSize(width: 560, height: 560), "dictionary-\(suffix)", output)
             model.services.store.replace(with: store)
             try await photograph(HistoryView(model: model), size: NSSize(width: 820, height: 520), "history-\(suffix)", output)
             try await photograph(RecoveryView(model: model) {}, size: NSSize(width: 460, height: 260), "recovery-\(suffix)", output)

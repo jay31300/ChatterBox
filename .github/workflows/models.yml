@@ -51,3 +51,4 @@ jobs:
         env: { CB_SPEECH_WAV: "${{ github.workspace }}/speech.wav", CB_MODEL_FOLDER: "${{ github.workspace }}/store", CB_CPU_ONLY: "1" }
         run: swift test -c release -Xswiftc -enable-testing --filter RealModelsTests 2>&1 | tail -80
         shell: bash -eo pipefail {0}
+# Trial 1798901139
