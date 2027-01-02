@@ -50,6 +50,14 @@ import Testing
         #expect(locate("I like it.", in: "") == nil)
     }
 
+    @Test func survivesNumbersThatMakeNoSense() {
+        for odd in [Int.max, Int.min, -1] {
+            let before = TextPosition(characters: odd, caret: odd, selected: 0)
+            #expect(locate("I like it.", in: "I like it!", before: before) == nil)
+        }
+        #expect(locate("I like it.", in: "I like it.", caret: Int.max) == nil)
+    }
+
     @Test func followsTheDictationWhenTextBeforeItChanges() throws {
         let opening = String(repeating: "word ", count: 60)
         let place = try #require(locate("I like Monking J.", in: opening + "I like Monking J."))
