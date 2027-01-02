@@ -79,6 +79,18 @@ extension RealApps {
             Evidence.note("\(browser) \(field): \(focus?.role ?? "none"), web \(focus?.isWebContent ?? false), "
                 + "front \(NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "none"), "
                 + "position \(String(describing: focus?.position))")
+            // Which switch, if any, makes this browser show its fields?
+            for switchName in ["AXManualAccessibility", "AXEnhancedUserInterface"] where focus?.isWebContent != true {
+                await Evidence.show(pid)
+                let status = AXUIElementSetAttributeValue(
+                    AXUIElementCreateApplication(pid), switchName as CFString, kCFBooleanTrue)
+                for _ in 0..<50 where focus?.isWebContent != true {
+                    try await Task.sleep(for: .milliseconds(100))
+                    focus = await AXBridge.readFocus(processID: pid)
+                }
+                Evidence.note("\(browser) after \(switchName) (\(status.rawValue)): \(focus?.role ?? "none"), "
+                    + "web \(focus?.isWebContent ?? false)")
+            }
             try #require(focus?.isWebContent == true)
 
             let inserter = PasteInserter(context: AppContext())
