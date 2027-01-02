@@ -53,6 +53,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         addHistory(to: menu)
         menu.addItem(.separator())
         menu.addItem(ActionItem("Settings…", key: ",") { [model] in model.openWindow(.settings) })
+        addUpdate(to: menu)
         menu.addItem(ActionItem("Quit MockingJay", key: "q") { NSApp.terminate(nil) })
     }
 
@@ -130,6 +131,16 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         holder.isEnabled = recent.numberOfItems > 0
         menu.addItem(holder)
         menu.addItem(ActionItem("History…", key: "y") { [model] in model.openWindow(.history) })
+    }
+
+    private func addUpdate(to menu: NSMenu) {
+        guard let updater = model.updater else { return }
+        if let progress = updater.progress {
+            menu.addItem(line(progress))
+        } else {
+            menu.addItem(ActionItem("Update MockingJay") { updater.start() })
+        }
+        if let built = Updater.builtAt { menu.addItem(line("This version was built \(built)")) }
     }
 
     private func line(_ text: String, isHeading: Bool = false) -> NSMenuItem {

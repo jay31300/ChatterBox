@@ -56,6 +56,8 @@ final class AppModel {
     @ObservationIgnored let services: AppServices
     @ObservationIgnored var registry: ProviderRegistry
     @ObservationIgnored var openWindow: @MainActor (AppWindow) -> Void = { _ in }
+    /// Missing when running outside an app bundle.
+    @ObservationIgnored var updater: Updater?
     @ObservationIgnored var hotKeys: HotKeys?
     @ObservationIgnored let sounds = Sounds()
     @ObservationIgnored let notices = NoticeCentre()

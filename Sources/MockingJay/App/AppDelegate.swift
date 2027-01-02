@@ -24,6 +24,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let model = AppModel(services: services)
         let windows = WindowManager(model: model)
         model.openWindow = { [weak windows] in windows?.show($0) }
+        model.updater = Updater(isBusy: { [weak model] in model?.pill.isIdle == false })
         self.model = model
         self.windows = windows
         statusItem = StatusItemController(model: model)
@@ -32,6 +33,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if model.storeProblem != nil { await Alerts.offerStoreRepair(model) }
             if !model.unfinished.isEmpty { windows.show(.recovery) }
             if !model.flow.isComplete { windows.show(.setUp) }
+            model.updater?.handle(arguments: CommandLine.arguments)
         }
     }
 
