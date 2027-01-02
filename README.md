@@ -66,6 +66,7 @@ To set it up on a Mac with Claude Code, use `docs/start-here-on-mac.md`.
 | `Sources/MockingJay` | The app: menu bar, set-up, settings, history |
 | `Sources/PermissionProbe` | The permission test app |
 | `eval/` | Clean-up quality test cases and scoring |
+| `site/` | The landing page. Open `index.html` through any local web server |
 | `docs/` | Engineering requirements and working rules |
 
 ## Tests
