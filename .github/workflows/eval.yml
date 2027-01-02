@@ -1,0 +1,32 @@
+# Compares clean-up models on the public test cases. Quality only: speed on these machines means little.
+name: eval
+on:
+  push:
+    branches: ["claude/**", main]
+    paths: ["eval/**", "!eval/results/**", ".github/workflows/eval.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: eval-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  cleanup:
+    strategy:
+      fail-fast: false
+      # The general models were scored already. Add them here to score them again.
+      matrix: { model: [spokenly-cleanup-1, simplewords-v3] }
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - run: df -h / | tail -1; nproc
+      - env: { MODELS: "${{ matrix.model }}" }
+        run: |
+          WORK="$RUNNER_TEMP/bakeoff" OUT="$PWD/out" THREADS=4 eval/run_all.sh 2>&1 | tail -250
+          python3 eval/score.py "out/$MODELS.jsonl" --split all
+          echo "CB-OUT-BEGIN"; gzip -c "out/$MODELS.jsonl" | base64; echo "CB-OUT-END"
+        shell: bash -eo pipefail {0}
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: "cleanup-results-${{ matrix.model }}", path: "out/*.json*", if-no-files-found: ignore }

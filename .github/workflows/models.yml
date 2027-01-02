@@ -1,0 +1,53 @@
+# Runs the real speech and clean-up models on a Mac. Proves they load and give the right answer.
+# Speed here means little: hosted Macs are virtual machines without a Neural Engine.
+name: models
+on:
+  push:
+    branches: ["claude/**", main]
+    paths: ["Sources/MockingJaySpeech/**", "Sources/MockingJayLocal/**", "Tests/MockingJaySpeechTests/**", "Tests/MockingJayLocalTests/**", ".github/workflows/models.yml", "Sources/MockingJayModels/**", "Tests/MockingJayAppTests/RealModelsTests.swift", "Package.swift"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: models-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  real-models:
+    runs-on: macos-26
+    timeout-minutes: 60
+    env:
+      CB_SPEECH_TEXT: >-
+        Hi Priya, thanks for sending the quote through on Tuesday. The team in Parramatta can start on the fourteenth of March,
+        but we still need the signed contract before then. Please check whether the delivery to Geelong includes the spare parts.
+        If it does not, I would rather wait another week than pay twice. Let me know what colour you would like for the cabinets.
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/Library/Application Support/FluidAudio
+            models/cleanup.gguf
+          key: models-1
+      - name: Fetch clean-up model
+        run: |
+          mkdir -p models
+          [ -f models/cleanup.gguf ] || curl -fL --retry 5 -o models/cleanup.gguf https://huggingface.co/spokenly/cleanup-1-gguf/resolve/main/cleanup-1-q8_0.gguf
+          echo "66509e0fe1578d2ac4b0773c79a6c83e8d6f218618dfe11e4532beacd999b6e8  models/cleanup.gguf" | shasum -a 256 -c
+      - name: Make a spoken recording
+        run: |
+          say -v Karen --file-format=WAVE --data-format=LEI16@16000 -o speech.wav "$CB_SPEECH_TEXT" || say --file-format=WAVE --data-format=LEI16@16000 -o speech.wav "$CB_SPEECH_TEXT"
+          ls -l speech.wav
+      - name: Speech model
+        env: { CB_SPEECH_WAV: "${{ github.workspace }}/speech.wav" }
+        run: swift test --filter MockingJaySpeechTests 2>&1 | tail -80
+        shell: bash -eo pipefail {0}
+      - name: Clean-up model
+        if: always()
+        env: { CB_CLEANUP_MODEL: "${{ github.workspace }}/models/cleanup.gguf", CB_CPU_ONLY: "1" }
+        run: swift test -c release -Xswiftc -enable-testing --filter MockingJayLocalTests 2>&1 | tail -80
+        shell: bash -eo pipefail {0}
+      - name: Download, speak, tidy and save, all through the app's own code
+        if: always()
+        env: { CB_SPEECH_WAV: "${{ github.workspace }}/speech.wav", CB_MODEL_FOLDER: "${{ github.workspace }}/store", CB_CPU_ONLY: "1" }
+        run: swift test -c release -Xswiftc -enable-testing --filter RealModelsTests 2>&1 | tail -80
+        shell: bash -eo pipefail {0}

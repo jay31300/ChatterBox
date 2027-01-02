@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en-AU"><head><meta charset="utf-8">
+<title>MockingJay for Mac</title>
+<meta name="claude:search" content="Landing page for MockingJay, a voice dictation app for the Mac that runs speech recognition and clean-up on the device. As you scroll, a drawn wing of 48 feathers turns into sound bars, then into the letters of a dictated sentence. Includes feature demos to try, measured results and an interactive architecture diagram, in cobalt blue, white and mint.">
+<meta name="description" content="Voice dictation for Apple Silicon Macs. Hold a key, speak, let go, and tidy text appears at your cursor.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231d4fb0'/%3E%3Cpath d='M8 13v6M13 8v16M18 11v10M23 14v4' stroke='%235cd6bc' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Mona+Sans:wdth,wght@75..125,400..800&display=swap">
+<link rel="stylesheet" href="style.css">
+</head><body>
+
+<header id="bar">
+  <a class="mark" href="#top" aria-label="MockingJay, top of page"><svg viewBox="0 0 34 28" aria-hidden="true"><path d="M4 11v6M10 6v16M16 2v24M22 6v13"/><path class="beak" d="M25.5 7.5 33 11.5l-7.5 3z"/></svg>MockingJay</a>
+  <nav aria-label="Page sections"><a href="#speech">Examples</a><a href="#features">Features</a><a href="#results">Results</a><a href="#architecture">Architecture</a></nav>
+  <a class="btn small" href="https://github.com/jay31300/ChatterBox">GitHub</a>
+<i id="read" aria-hidden="true"></i>
+</header>
+
+<main id="top">
+<section class="stage" id="stage" aria-label="How a dictation works">
+  <div class="view"><canvas aria-hidden="true"></canvas>
+    <div class="caps">
+      <div class="cap">
+        <h1>Talk to your Mac. It writes what you meant.</h1>
+        <p>MockingJay is voice dictation for Apple Silicon Macs. Hold a key, speak, let go, and tidy text appears at your cursor. It all runs on the Mac itself.</p>
+        <p class="go"><a class="btn" href="https://github.com/jay31300/ChatterBox">View it on GitHub</a><a class="btn line" href="#architecture">See how it works</a></p>
+      </div>
+      <div class="cap"><h2>Hold Fn and speak</h2><p>The microphone starts as the key goes down, so your first word isn’t clipped. Audio is saved as you talk, so a crash won’t lose it.</p></div>
+      <div class="cap"><h2>Sound becomes words</h2><p>Parakeet Ultra, a 0.6 GB speech model, writes down what it heard. It works with the Wi‑Fi off.</p></div>
+      <div class="cap"><h2>Words become what you meant</h2><p>A small language model follows your correction. A separate check then looks for changed numbers, names and meaning before anything is used.</p></div>
+      <div class="cap"><h2>It lands where you were typing</h2><p>The text goes in at your cursor and your old clipboard comes back. If you’ve moved to another window, MockingJay holds the text for you.</p></div>
+    </div>
+    <div class="pill" id="pill" aria-hidden="true"><span id="bars"></span><b id="pilltext"></b></div>
+  </div>
+</section>
+
+<section class="band white" id="speech">
+  <div class="in">
+    <h2>What it does to real speech</h2>
+    <p class="lead">These are actual outputs from the default clean-up model on the project’s public test sentences.</p>
+    <div id="cases"></div>
+  </div>
+</section>
+
+<section class="tiles" id="features" aria-label="Features">
+  <div class="tile sky wide"><div><h2>Keep your hands free</h2><p>Hold <kbd>Fn</kbd> for a quick line. Double-tap it to keep recording for up to 20 minutes, then press once to stop.</p></div>
+    <div class="demo keys"><button id="key" type="button" aria-label="Hold to try the voice pill">fn</button><div class="pill still" id="trypill"><span></span><b>Hold the key</b></div></div></div>
+  <div class="tile ink"><div><h2>Your exact words, one key away</h2><p>Swap the tidy version for what you actually said, then swap back.</p></div>
+    <div class="demo"><p class="quote" id="swaptext" aria-live="polite"></p><button class="btn" id="swap" type="button">Press Option Z</button></div></div>
+  <div class="tile mint"><div><h2>It knows your names</h2><p>Add the people, places and products you mention. MockingJay learns the spelling.</p></div>
+    <div class="demo"><p class="quote name"><span>tell shiv on</span><svg viewBox="0 0 60 24" aria-label="becomes"><path d="M2 12h52M45 4l10 8-10 8"/></svg><b>Tell Siobhan</b></p></div></div>
+  <div class="tile white wide"><div><h2>Choose how much it tidies</h2><p>Leave your words alone, fix the slips, or tighten the phrasing too. Medium needs a model that supports it, such as Gemma.</p></div>
+    <div class="demo"><div class="seg" id="levels" role="group" aria-label="Clean-up level"></div><p class="quote" id="leveltext" aria-live="polite"></p></div></div>
+  <div class="tile blue wide"><div><h2>Private unless you say otherwise</h2><p>Cloud models are off until you add your own key. One setting turns them all off again.</p></div>
+    <div class="demo"><button class="switch" id="private" type="button" role="switch" aria-checked="true"><i></i>Nothing leaves this Mac</button>
+      <svg class="leave" id="leave" viewBox="0 0 420 130" role="img" aria-label="Your Mac and an optional cloud model, joined only when the setting is off"><path class="link" d="M150 62H282"/><rect class="mac" x="20" y="16" width="130" height="84" rx="9"/><path class="foot" d="M6 106h158"/><path class="wave" d="M58 50v16M72 40v36M86 32v52M100 42v32M114 51v14"/><path class="cloud" d="M306 88a22 22 0 0 1 3-43 32 32 0 0 1 60-5 25 25 0 0 1 9 48z"/></svg></div></div>
+  <div class="tile pale"><div><h2>Nothing gets lost</h2><p>Recordings and text go into an encrypted history on your Mac. If a dictation goes wrong, run the audio again.</p></div>
+    <div class="demo"><svg class="stack" viewBox="0 0 320 150" role="img" aria-label="A stack of saved recordings, locked"><rect x="44" y="8" width="232" height="58" rx="14"/><rect x="24" y="32" width="272" height="62" rx="15"/><rect class="top" x="4" y="58" width="312" height="74" rx="17"/><path class="wave" d="M34 88v14M46 80v30M58 74v42M70 84v22M82 78v34M94 88v14M106 82v26M118 90v10M130 78v34M142 86v18M154 91v8"/><path class="lock" d="M262 92v-8a11 11 0 0 1 22 0v8"/><rect class="body" x="256" y="92" width="34" height="25" rx="6"/></svg></div></div>
+  <p class="aside">These demos are illustrations. They don’t use your microphone.</p>
+</section>
+
+<section class="band ink" id="results">
+  <div class="in">
+    <h2>What has been measured so far</h2>
+    <p class="lead">All of this comes from automated tests on GitHub’s Macs. It hasn’t been timed on a personal Mac yet.</p>
+    <div class="figures">
+      <p><b>0.4 s</b>to turn a 19-second recording into text after the key is released</p>
+      <p><b>396</b>automated tests passing on both macOS 26 and macOS 27</p>
+      <p><b>1.3 GB</b>to download both default models, once</p>
+      <p><b>0</b>servers involved, unless you add a cloud key and switch it on</p>
+    </div>
+
+    <div class="two">
+      <div>
+        <h3>Sentences tidied correctly, out of 159</h3>
+        <div id="scores"></div>
+        <p class="note">Scored on the text the app would insert, after its own check. Serious mistakes are those that change the meaning.</p>
+      </div>
+      <div>
+        <h3>One dictation, from key release to text</h3>
+        <div class="time" role="img" aria-label="Speech recognition took 411 milliseconds. Clean-up ran from 427 to 1,499 milliseconds and reached its limit. Text was inserted at 1,504 milliseconds.">
+          <div style="--a:0%;--b:27.3%" class="t1"><i></i><span>Speech to words, 411 ms</span></div>
+          <div style="--a:28.4%;--b:71.3%" class="t2"><i></i><span>Clean-up, stopped at the 1.5 s limit</span></div>
+          <div style="--a:99%;--b:1%" class="t3"><i></i><span>Text inserted, 1,504 ms</span></div>
+        </div>
+        <p class="note">That test Mac had no graphics acceleration, so clean-up ran out of time and the app used its simple rules instead. You still get your words, on time.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="band blue" id="architecture">
+  <div class="in">
+    <h2>One path through your Mac</h2>
+    <p class="lead">Every dictation follows the same route, and each step has a way to recover. Choose a step to see what runs there.</p>
+    <figure><div id="flow"></div>
+      <figcaption id="detail" aria-live="polite"></figcaption></figure>
+  </div>
+</section>
+
+<section class="band white" id="technology">
+  <div class="in split">
+    <div><h2>Built native, built open</h2>
+      <p class="lead">A Swift app with open-weight models inside it. There is no account, no subscription and no server to run.</p></div>
+    <dl id="tech"></dl>
+  </div>
+</section>
+
+<section class="end"><canvas id="tail" aria-hidden="true"></canvas>
+  <div class="in">
+    <h2>An early build, out in the open</h2>
+    <p class="lead">MockingJay builds, passes its tests and runs its full path on GitHub’s Macs. Testing on an everyday Mac comes next. You’ll need Apple Silicon and macOS 15 or later.</p>
+    <p class="go"><a class="btn" href="https://github.com/jay31300/ChatterBox">Read the code</a><a class="btn line" href="https://github.com/jay31300/ChatterBox/blob/claude/bold-einstein-9h8bif/docs/start-here-on-mac.md">Mac set-up guide</a></p>
+  </div>
+</section>
+</main>
+
+<footer><div class="in">
+  <p><b>About the name.</b> Mockingbirds repeat what they hear, and a blue jay’s barred feathers look a lot like a voice meter.</p>
+  <p>Speech model: Parakeet Ultra by Moondream and NVIDIA, Core ML build by FluidInference, CC BY 4.0.</p>
+</div></footer>
+<script src="page.js"></script>
+</body></html>

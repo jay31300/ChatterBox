@@ -1,0 +1,56 @@
+name: mac
+on:
+  push:
+    branches: ["claude/**", main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: mac-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-26, xcode-27]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: sw_vers; xcodebuild -version; swift --version; say -v '?' | grep en_AU || true
+      - run: swift build --build-tests 2>&1 | tail -150
+        shell: bash -eo pipefail {0}
+      - run: |
+          status=0; swift test --skip-build > test.log 2>&1 || status=$?
+          grep -E "✘|Test run with|error:" test.log || tail -50 test.log
+          exit $status
+  apps:
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          scripts/make-app.sh PermissionProbe mockingjay.probe "MockingJay Probe" 2>&1 | tail -40
+          LSUIELEMENT=1 scripts/make-app.sh MockingJay mockingjay.app.dev "MockingJay" 2>&1 | tail -120
+        shell: bash -eo pipefail {0}
+      # ditto keeps the signature intact, which a plain artifact upload does not.
+      - run: |
+          cd dist
+          ditto -c -k --keepParent "MockingJay Probe.app" MockingJay-Probe.zip
+          ditto -c -k --keepParent "MockingJay.app" MockingJay.zip
+          du -sh *.app
+      - name: Do they open and stay open?
+        run: |
+          open "dist/MockingJay Probe.app"; open "dist/MockingJay.app"; sleep 15
+          screencapture -x dist/screen.png || true
+          pgrep -lf "MacOS/PermissionProbe" && echo "CB-APP probe still running"
+          pgrep -lf "MacOS/MockingJay" && echo "CB-APP app still running"
+          ls ~/Library/Logs/DiagnosticReports 2>/dev/null || true
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: screen, path: dist/screen.png, if-no-files-found: ignore }
+      - uses: actions/upload-artifact@v4
+        with: { name: MockingJay-Probe, path: dist/MockingJay-Probe.zip }
+      - uses: actions/upload-artifact@v4
+        with: { name: MockingJay-app, path: dist/MockingJay.zip }
