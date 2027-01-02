@@ -71,7 +71,7 @@ set_plist CFBundleInfoDictionaryVersion -string 6.0
 set_plist CFBundleShortVersionString -string "${APP_VERSION:-0.1}"
 set_plist CFBundleVersion -string "$(date +%Y%m%d%H%M)"
 # Lets the updater see what is installed. Left out when the code has changes that were never committed.
-if commit="$(git rev-parse HEAD 2>/dev/null)" && [ -z "$(git status --porcelain -- Sources models scripts Package.swift)" ]; then
+if commit="$(git rev-parse HEAD 2>/dev/null)" && [ -z "$(git status --porcelain -- Sources models scripts design Package.swift)" ]; then
   set_plist MockingJayCommit -string "$commit"
 fi
 set_plist LSMinimumSystemVersion -string 15.0

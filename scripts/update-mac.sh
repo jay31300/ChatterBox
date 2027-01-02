@@ -3,6 +3,7 @@
 # The app's "Update MockingJay" menu item runs this. It also works on its own, from any folder.
 # Usage: update-mac.sh [prepare|install]
 #   prepare   build the newest version, and leave the installed app alone. Exits 3 if it is current
+#             and 4 if another update is running
 #   install   swap in the version that prepare built
 #   neither   do both
 # Options, as environment variables:
@@ -156,7 +157,8 @@ put_back() {
 main() {
   if [ "$(uname)" != Darwin ]; then echo "This script only works on a Mac." >&2; exit 1; fi
   mkdir -p "$work" "$(dirname "$log")"
-  shlock -f "$work/lock" -p $$ || fail "An update is already running. Try again in a few minutes."
+  # Kept out of the log, which belongs to the update that is running.
+  if ! shlock -f "$work/lock" -p $$; then echo "An update is already running. Try again in a few minutes." >&2; exit 4; fi
   trap 'rm -f "$work/lock"' EXIT
   case "${1:-all}" in
     prepare) : >"$log"; prepare ;;

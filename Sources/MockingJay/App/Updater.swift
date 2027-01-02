@@ -53,6 +53,7 @@ final class Updater {
             case 3:
                 phase = .idle
                 Task { await Alerts.updateEnded("MockingJay is up to date", "You already have the newest version.") }
+            case 4: report("An update is already running. Try again in a few minutes.")
             default: report()
             }
         }
@@ -64,13 +65,14 @@ final class Updater {
         phase = .installing
         // When this works, the script closes this copy before it ends.
         run("install") { [weak self] status in
-            if status != 0 { self?.report() }
+            if status == 4 { self?.report("Another update is running. Try again in a few minutes.") }
+            else if status != 0 { self?.report() }
         }
     }
 
-    private func report() {
+    private func report(_ reason: String? = nil) {
         phase = .idle
-        let detail = UpdateLog.failure(in: logText) ?? "The update stopped before it finished."
+        let detail = reason ?? UpdateLog.failure(in: logText) ?? "The update stopped before it finished."
         Task { await Alerts.updateEnded("MockingJay was not updated", detail, log: log) }
     }
 
