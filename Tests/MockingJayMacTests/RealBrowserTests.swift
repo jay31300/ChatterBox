@@ -37,7 +37,7 @@ extension RealApps {
         @Test(arguments: ["com.apple.Safari", "com.google.Chrome"], ["textarea", "editor"])
         func aCorrectionOnAWebPageIsNoticed(browser: String, field: String) async throws {
             guard let place = NSWorkspace.shared.urlForApplication(withBundleIdentifier: browser) else {
-                print("CB-FIELD \(browser) is not installed")
+                Evidence.note("\(browser) is not installed")
                 return
             }
             let folder = FileManager.default.temporaryDirectory.appending(path: "mockingjay-\(UUID().uuidString)")
@@ -64,7 +64,7 @@ extension RealApps {
                 if focus?.isWebContent == true, focus?.role == "AXTextArea" { break }
                 try await Task.sleep(for: .milliseconds(100))
             }
-            print("CB-FIELD \(browser) \(field): \(focus?.role ?? "none"), web \(focus?.isWebContent ?? false), "
+            Evidence.note("\(browser) \(field): \(focus?.role ?? "none"), web \(focus?.isWebContent ?? false), "
                 + "front \(NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "none"), "
                 + "position \(String(describing: focus?.position))")
             try #require(focus?.isWebContent == true)
@@ -80,13 +80,14 @@ extension RealApps {
             let outcome = await inserter.insert("I like Monking J a lot.", expecting: target)
             try await Task.sleep(for: .seconds(1))
             let after = await AXBridge.readFocus(processID: pid)
-            print("CB-FIELD \(browser) \(field): \(outcome), same field "
+            Evidence.note("\(browser) \(field): \(outcome), same field "
                 + "\(FieldIdentity.isSame(focus?.elementID, after?.elementID)), position \(String(describing: after?.position))")
+            if outcome != .confirmed { await Evidence.show(pid) }
             #expect(outcome == .confirmed)
             try await Task.sleep(for: .seconds(3))
             watcher.noteKeyPress()
             try await Task.sleep(for: .seconds(3))
-            print("CB-FIELD \(browser) \(field): heard \(heard.flatMap { $0 }.map(\.term))")
+            Evidence.note("\(browser) \(field): heard \(heard.flatMap { $0 }.map(\.term))")
             #expect(heard == [[LearnedWord(term: "MockingJay", heardAs: "monking j")]])
         }
     }

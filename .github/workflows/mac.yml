@@ -30,18 +30,14 @@ jobs:
       - name: Corrections in real apps
         timeout-minutes: 8
         run: |
-          mkdir -p shots
-          ( while sleep 5; do
-              screencapture -x "shots/$(date +%H%M%S).png"
-              for app in TextEdit Safari; do pgrep -x $app > /dev/null && sample $app 1 -file "shots/$(date +%H%M%S)-$app.txt" > /dev/null 2>&1; done
+          # Says what the tests are stuck on, if they are still going near the limit.
+          ( sleep 420; for p in $(pgrep -f "swiftpm-testing|xctest"); do
+              sample $p 1 -file stuck.txt > /dev/null 2>&1; grep -m 1 -A 70 com.apple.main-thread stuck.txt | cut -c1-180
             done ) &
           trap 'kill %1' EXIT
-          swift test --skip-build --filter RealApps 2>&1 | tee real.log | grep --line-buffered -E "✘|✔|CB-FIELD|error:|[Ff]atal|[Ss]ignal"
+          swift test --skip-build --filter RealApps 2>&1 | grep --line-buffered -E "✘|✔|CB-|error:|[Ff]atal|[Ss]ignal"
           exit ${PIPESTATUS[0]}
         shell: bash {0}
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with: { name: "real-apps-${{ matrix.os }}", path: "shots", if-no-files-found: ignore }
   apps:
     runs-on: macos-26
     timeout-minutes: 40

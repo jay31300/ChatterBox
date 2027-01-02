@@ -32,7 +32,7 @@ extension RealApps {
 
             func target() async throws -> InsertionTarget {
                 let focus = try #require(await AXBridge.readFocus(processID: app.processIdentifier))
-                print("CB-FIELD role \(focus.role ?? "none"), front \(NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "none")")
+                Evidence.note("role \(focus.role ?? "none"), front \(NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "none")")
                 return InsertionTarget(
                     bundleID: "com.apple.TextEdit", appName: "TextEdit", processID: app.processIdentifier,
                     elementID: focus.elementID, category: .document)
@@ -55,6 +55,13 @@ extension RealApps {
                 watcher.noteKeyPress()
             }
 
+            func say(_ text: String) async throws {
+                let target = try await target()
+                let outcome = await inserter.insert(text, expecting: target)
+                if outcome != .confirmed { await Evidence.show(app.processIdentifier) }
+                try #require(outcome == .confirmed)
+            }
+
             func close() {
                 watcher.stop()
                 app.forceTerminate()
@@ -67,8 +74,7 @@ extension RealApps {
         @Test func aCorrectionInTextEditIsNoticed() async throws {
             let desk = try await Desk()
             defer { desk.close() }
-            let target = try await desk.target()
-            #expect(await desk.inserter.insert("I like Monking J a lot.", expecting: target) == .confirmed)
+            try await desk.say("I like Monking J a lot.")
             try await Task.sleep(for: .seconds(1))
             try await desk.replace("Monking J", with: "MockingJay")
             try await Task.sleep(for: .seconds(3))
@@ -83,8 +89,7 @@ extension RealApps {
         @Test func aCorrectionSentStraightAwayIsNoticed() async throws {
             let desk = try await Desk()
             defer { desk.close() }
-            let target = try await desk.target()
-            #expect(await desk.inserter.insert("I like Monking J a lot.", expecting: target) == .confirmed)
+            try await desk.say("I like Monking J a lot.")
             try await Task.sleep(for: .seconds(1))
             try await desk.replace("Monking J", with: "MockingJay")
             try await Task.sleep(for: .milliseconds(1_200))
@@ -98,8 +103,7 @@ extension RealApps {
         @Test func aSwapIsNotACorrection() async throws {
             let desk = try await Desk()
             defer { desk.close() }
-            let target = try await desk.target()
-            #expect(await desk.inserter.insert("I like MockingJay a lot.", expecting: target) == .confirmed)
+            try await desk.say("I like MockingJay a lot.")
             try await Task.sleep(for: .seconds(1))
             #expect(await desk.inserter.replaceLastInsertion(with: "I like Monking J a lot."))
             desk.watcher.noteKeyPress()
