@@ -59,6 +59,9 @@ public final class PillPanel: NSObject {
         if display != previous, let words = PillLayout.announcement(for: display) { announce(words) }
     }
 
+    /// For photographs, because GitHub's Macs have Reduce Motion switched on.
+    func overrideReduceMotion(_ reduces: Bool?) { content.reducesMotion = reduces }
+
     /// Stops all drawing and removes the window. Call when the app quits.
     public func close() {
         show(.hidden)
@@ -104,6 +107,8 @@ private final class PillContentView: NSView {
         get { bars.onLevel }
         set { bars.onLevel = newValue }
     }
+    /// Nil follows the Mac's own setting.
+    var reducesMotion: Bool?
     var plateFrame: CGRect { plate.frame }
     var plateRadius: CGFloat { plate.layer?.cornerRadius ?? 0 }
 
@@ -124,7 +129,8 @@ private final class PillContentView: NSView {
         label.textColor = Glow.ink
         label.font = .systemFont(ofSize: 12)
         label.maximumNumberOfLines = 4
-        label.lineBreakMode = .byTruncatingTail
+        // Truncating here instead would keep it to one line, whatever room there is.
+        label.lineBreakMode = .byWordWrapping
         label.cell?.truncatesLastVisibleLine = true
         label.isSelectable = false
         heading.textColor = Glow.ink
@@ -144,7 +150,7 @@ private final class PillContentView: NSView {
     func show(_ display: PillDisplay, dock: PillDock) {
         let size = PillLayout.size(for: display)
         let bounds = CGRect(origin: .zero, size: size)
-        let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        let reduceMotion = reducesMotion ?? NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         buttons.forEach { $0.removeFromSuperview() }
         buttons = []
         heading.isHidden = true
@@ -256,7 +262,10 @@ private final class PillContentView: NSView {
             right -= width + 6
         }
         label.stringValue = text
-        label.frame = CGRect(x: 14, y: 6, width: right - 18, height: bounds.height - 12)
+        let width = right - 18
+        // Short sentences sit in the middle, in line with the buttons.
+        let height = min(label.sizeThatFits(NSSize(width: width, height: .greatestFiniteMagnitude)).height, bounds.height - 12)
+        label.frame = CGRect(x: 14, y: ((bounds.height - height) / 2).rounded(), width: width, height: height)
         label.isHidden = false
     }
 

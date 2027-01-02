@@ -4,6 +4,8 @@ import SwiftUI
 
 /// White light with a blue halo rising from the bottom edge, like the light under a Mac's keys.
 struct KeyGlow: View {
+    /// A side list goes without, so that its light does not stop at the edge of the list.
+    var hasHalo = true
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
@@ -11,16 +13,20 @@ struct KeyGlow: View {
             LinearGradient(
                 colors: [Color(nsColor: Glow.top), Color(nsColor: Glow.bottom)], startPoint: .top, endPoint: .bottom)
             .overlay {
-                EllipticalGradient(
-                    colors: [Color(nsColor: Glow.halo).opacity(scheme == .dark ? 0.34 : 0.3), .clear],
-                    center: .center, startRadiusFraction: 0, endRadiusFraction: 0.5)
-                .frame(width: space.size.width * 1.5, height: space.size.height * 0.8)
-                .position(x: space.size.width / 2, y: space.size.height)
+                if hasHalo { halo(in: space.size) }
             }
         }
         .clipped()
         .ignoresSafeArea()
         .accessibilityHidden(true)
+    }
+
+    private func halo(in size: CGSize) -> some View {
+        EllipticalGradient(
+            colors: [Color(nsColor: Glow.halo).opacity(scheme == .dark ? 0.34 : 0.3), .clear],
+            center: .center, startRadiusFraction: 0, endRadiusFraction: 0.5)
+            .frame(width: size.width * 1.5, height: size.height * 0.8)
+            .position(x: size.width / 2, y: size.height)
     }
 }
 
@@ -29,9 +35,14 @@ struct Logo: View {
     let size: CGFloat
 
     var body: some View {
-        Image(nsImage: NSApplication.shared.applicationIconImage)
-            .resizable().interpolation(.high).frame(width: size, height: size)
-            .accessibilityHidden(true)
+        Image(nsImage: icon).accessibilityHidden(true)
+    }
+
+    /// Drawn by AppKit, which picks the version of the icon made for this size. Shrinking the largest
+    /// one leaves the fine feathers jagged.
+    private var icon: NSImage {
+        let original = NSApplication.shared.applicationIconImage ?? NSImage()
+        return NSImage(size: NSSize(width: size, height: size), flipped: false) { original.draw(in: $0); return true }
     }
 }
 

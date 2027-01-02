@@ -40,7 +40,7 @@ struct SettingsView: View {
             }
             .scrollContentBackground(.hidden)
             .safeAreaInset(edge: .top, alignment: .leading) { Masthead().padding(.horizontal, 10).padding(.bottom, 4) }
-            .background(KeyGlow())
+            .background(KeyGlow(hasHalo: false))
             .navigationSplitViewColumnWidth(min: 170, ideal: 190, max: 220)
         } detail: {
             VStack(spacing: 0) {

@@ -1,6 +1,6 @@
 import AppKit
 import MockingJayCore
-import MockingJayMac
+@testable import MockingJayMac
 import MockingJayStore
 import Foundation
 import SwiftUI
@@ -50,6 +50,7 @@ private let folder = ProcessInfo.processInfo.environment["CB_SCREENSHOTS"]
             try await photograph(SettingsView(model: model), size: NSSize(width: 760, height: 560), "settings-\(suffix)", output)
             model.services.store.replace(with: store)
             try await photograph(HistoryView(model: model), size: NSSize(width: 820, height: 520), "history-\(suffix)", output)
+            try await photograph(RecoveryView(model: model) {}, size: NSSize(width: 460, height: 260), "recovery-\(suffix)", output)
         }
         app.appearance = NSAppearance(named: .aqua)
 
@@ -66,22 +67,30 @@ private let folder = ProcessInfo.processInfo.environment["CB_SCREENSHOTS"]
             let displays: [(PillDisplay, String)] = [
                 (.resting, "resting"), (.listening, "listening"), (.handsFree(nearlyOutOfTime: false), "hands-free"),
                 (.notInserted(text: "The plants on the balcony need water before the weekend."), "not-inserted"),
+                (.message("Add “Siobhan O’Shaughnessy” to your dictionary?", action: "Add"), "question"),
+                (.passwordField, "password"),
             ]
             for (display, name) in displays {
                 pill.show(display)
                 try await Task.sleep(for: .milliseconds(500))
-                let top = try #require(NSScreen.screens.first).frame.maxY
-                let frame = backdrop.frame
-                try capture(["-R\(Int(frame.minX)),\(Int(top - frame.maxY)),\(Int(frame.width)),\(Int(frame.height))"],
-                            output.appendingPathComponent("pill-\(name)-\(shade).png"))
+                try capture(around: backdrop, output.appendingPathComponent("pill-\(name)-\(shade).png"))
             }
+        }
+        // The bars, and the light at three loudnesses, as they are without Reduce Motion.
+        pill.overrideReduceMotion(false)
+        backdrop.backgroundColor = .white
+        for (name, loudness) in [("quiet", Float(0)), ("talking", 0.5), ("loud", 1)] {
+            meter.set(loudness)
+            pill.show(.handsFree(nearlyOutOfTime: false))
+            try await Task.sleep(for: .milliseconds(700))
+            try capture(around: backdrop, output.appendingPathComponent("pill-bars-\(name).png"))
         }
         pill.close()
         backdrop.close()
     }
 
     private func photograph(_ view: some View, size: NSSize, _ name: String, _ output: URL) async throws {
-        let window = NSWindow(contentViewController: NSHostingController(rootView: view))
+        let window = NSWindow(contentViewController: NSHostingController(rootView: view.environment(\.controlActiveState, .key)))
         window.styleMask = [.titled, .closable]
         window.title = "MockingJay"
         WindowManager.dress(window)
@@ -93,6 +102,12 @@ private let folder = ProcessInfo.processInfo.environment["CB_SCREENSHOTS"]
         try await Task.sleep(for: .seconds(2))
         try capture(["-o", "-l\(window.windowNumber)"], output.appendingPathComponent(name + ".png"))
         window.close()
+    }
+
+    private func capture(around backdrop: NSWindow, _ file: URL) throws {
+        let top = try #require(NSScreen.screens.first).frame.maxY
+        let frame = backdrop.frame
+        try capture(["-R\(Int(frame.minX)),\(Int(top - frame.maxY)),\(Int(frame.width)),\(Int(frame.height))"], file)
     }
 
     private func capture(_ arguments: [String], _ file: URL) throws {
