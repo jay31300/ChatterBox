@@ -65,6 +65,9 @@ import Testing
         }
         print("CB-FIELD \(host): role \(focus?.role ?? "none"), web \(focus?.isWebContent ?? false)")
         try #require(focus?.isWebContent == true)
+        let pump = RunLoopPump()
+        pump.start()
+        defer { pump.stop() }
         try await work(app.processIdentifier)
     }
 
