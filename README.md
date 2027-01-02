@@ -35,12 +35,16 @@ The apps appear in `dist/`. Drag them to Applications before opening them.
 Checked on GitHub's Macs:
 
 - It builds and its tests pass on macOS 26 and 27, and both apps open and stay running.
+- A word corrected in TextEdit after a dictation is noticed, offered and, after a yes, saved to the dictionary.
 - The app downloads its own models, recognises a recorded voice, saves encrypted history and hands over the text. That test uses a recording and a stand-in for the text field.
 
 Not proven on a real Mac yet:
 
+<<<<<<< HEAD
 - Recognising Gmail and other websites in a browser for app styles. The rules are tested, but not with a real browser.
 - Learning from corrections in other apps. Its rules are tested, but reading a field after you edit it needs permissions that GitHub's Macs do not have.
+=======
+>>>>>>> origin/claude/project-thread-22jsn6
 - Speed, the microphone, the dictation key, and pasting into other apps.
 - The permission changes in macOS 27.3. GitHub's Macs are on an earlier version.
 - Whether clean-up finishes within the time limit. In the hosted test it did not, so the app used its simple rules.
