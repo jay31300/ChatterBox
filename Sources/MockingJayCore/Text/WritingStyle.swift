@@ -44,15 +44,16 @@ public struct AppStyles: Sendable, Codable, Equatable {
 public enum FormalStyle {
     private static let greetings = CommonWords.set("hi hello hey dear")
     private static let dayParts = CommonWords.set("morning afternoon evening")
-    private static let addressees = CommonWords.set("all team everyone everybody both there folks and")
+    private static let addressees = CommonWords.set("all team everyone everybody both there folks guys mate again sir madam colleagues friends and")
     /// Closings that can only be a sign-off.
     private static let closings = [
         "kind regards", "best regards", "warm regards", "warmest regards", "regards", "best wishes",
         "all the best", "yours sincerely", "yours faithfully", "yours truly", "sincerely",
     ]
     /// Also said in the middle of a message, so these need a name after them.
-    private static let thanks = ["many thanks", "thanks", "thank you", "cheers"]
-    private static let abbreviations = CommonWords.set("etc vs approx mr mrs ms dr prof eg ie inc ltd co dept")
+    private static let thanks = ["many thanks", "thanks", "thank you", "cheers", "best", "talk soon", "speak soon"]
+    private static let titles = CommonWords.set("mr mrs ms dr prof")
+    private static let abbreviations = CommonWords.set("etc vs approx mr mrs ms dr prof eg ie inc ltd co dept min max fig ext tel jan feb aug sept oct nov dec")
 
     /// `isEmail` allows the line breaks. `startsMessage` is false when text comes before this,
     /// where a greeting would not be one.
@@ -78,17 +79,18 @@ public enum FormalStyle {
 
     private static func endsSentence(_ word: Word) -> Bool {
         let gap = word.after
-        guard let mark = gap.first, ".?!".contains(mark), gap.dropFirst().first?.isWhitespace == true else { return false }
+        guard let mark = gap.first, ".?!".contains(mark), gap.count > 1,
+              gap.dropFirst().allSatisfy(\.isWhitespace) else { return false }
         // "e.g. this" and "etc. and" carry on.
         return mark != "." || !word.text.contains(".") && !abbreviations.contains(word.lower)
             && (word.text.count > 1 || word.text.first?.isNumber == true)
     }
 
     /// A lone phrase may be a subject line or a name, so only text that already holds
-    /// a whole sentence gets its missing full stop.
+    /// a whole sentence gets its missing full stop. Lists and text already laid out are left alone.
     private static func finish(_ s: inout Segmented) {
         let last = s.words.count - 1
-        guard last > 0, s.words[last].after.allSatisfy(\.isWhitespace), !s.words[last].isProtected,
+        guard last > 0, !s.words.contains(where: { $0.after.contains("\n") }), s.words[last].after.allSatisfy(\.isWhitespace), !s.words[last].isProtected,
               s.words[..<last].contains(where: endsSentence) else { return }
         s.words[last].after = "." + s.words[last].after
     }
@@ -96,6 +98,9 @@ public enum FormalStyle {
     // MARK: Email
 
     private static func separateGreeting(_ s: inout Segmented) {
+        // "Hi, Sam, ..." is heard as often as "Hi Sam, ...". The pause is not part of the greeting.
+        if let opening = openingEnd(s), opening + 2 < s.words.count, s.words[opening].after == ", ",
+           isName(s.words[opening + 1]), isMark(s.words[opening + 1].after, ",.!") { s.words[opening].after = " " }
         guard s.lead.isEmpty, let end = greetingEnd(s), end + 1 < s.words.count else { return }
         let mark = s.words[end].after.first == "!" ? "!" : ","
         s.words[end].after = mark + "\n\n"
@@ -105,17 +110,9 @@ public enum FormalStyle {
 
     /// The last word of "Hi Sam," or "Good morning Sam and Priya,".
     private static func greetingEnd(_ s: Segmented) -> Int? {
-        var end: Int
-        if greetings.contains(s.words[0].lower) {
-            end = 0
-        } else if s.words.count > 1, s.words[0].lower == "good", s.words[0].after == " ",
-                  dayParts.contains(s.words[1].lower) {
-            end = 1
-        } else {
-            return nil
-        }
+        guard var end = openingEnd(s) else { return nil }
         let limit = min(s.words.count, end + 6)
-        while s.words[end].after == " ", end + 1 < limit, isAddressee(s.words[end + 1]) { end += 1 }
+        while joinsNext(s.words[end]), end + 1 < limit, isAddressee(s.words[end + 1]) { end += 1 }
         guard isMark(s.words[end].after, ",.!") else { return nil }
 
         // "Hi Sam, John and Priya, ..." goes on past the first comma.
@@ -128,6 +125,19 @@ public enum FormalStyle {
             i += 1
         }
         return end
+    }
+
+    /// The last word of "Hi" or "Good morning".
+    private static func openingEnd(_ s: Segmented) -> Int? {
+        if greetings.contains(s.words[0].lower) { return 0 }
+        guard s.words.count > 1, s.words[0].lower == "good", s.words[0].after == " ",
+              dayParts.contains(s.words[1].lower) else { return nil }
+        return 1
+    }
+
+    /// "Dr. Smith" is one name.
+    private static func joinsNext(_ word: Word) -> Bool {
+        word.after == " " || word.after == ". " && titles.contains(word.lower)
     }
 
     private static func separateSignOff(_ s: inout Segmented) {
@@ -170,8 +180,8 @@ public enum FormalStyle {
     private static func isAddressee(_ word: Word) -> Bool { addressees.contains(word.lower) || isName(word) }
 
     private static func isName(_ word: Word) -> Bool {
-        !word.isProtected && word.text.first?.isUppercase == true && word.text != "I" && !word.text.contains("'")
-            && !word.text.contains("’")
+        !word.isProtected && word.text.first?.isUppercase == true && word.text != "I"
+            && !["'s", "'m", "'d", "'ll", "'re", "'ve", "'t"].contains(where: word.lower.hasSuffix)
     }
 
     /// One of `marks`, then a space.

@@ -37,6 +37,13 @@ import Testing
         ("Hi Sam and Priya, see below.", "Hi Sam and Priya,\n\nSee below."),
         ("Hi Sam, John and Priya, see below.", "Hi Sam, John and Priya,\n\nSee below."),
         ("Hi Sam, John and I think so.", "Hi Sam,\n\nJohn and I think so."),
+        ("Hi, Sam, see below.", "Hi Sam,\n\nSee below."),
+        ("Hi, John said it works.", "Hi,\n\nJohn said it works."),
+        ("Good morning, Sam, see below.", "Good morning Sam,\n\nSee below."),
+        ("Dear Dr. Smith, see below.", "Dear Dr. Smith,\n\nSee below."),
+        ("Hi O'Brien, it's done.", "Hi O'Brien,\n\nIt's done."),
+        ("Hi, It's done.", "Hi,\n\nIt's done."),
+        ("It is done. Talk soon, Jay.", "It is done.\n\nTalk soon,\nJay"),
         ("Hello! It works.", "Hello!\n\nIt works."),
         ("It is done. Thanks, Jay", "It is done.\n\nThanks,\nJay"),
         ("See you at 5. Kind regards, Jay.", "See you at 5.\n\nKind regards,\nJay"),
@@ -49,6 +56,7 @@ import Testing
     @Test(arguments: [
         "Hi Sam", "Hi Sam,", "Hi is what I said.", "I said hi, Sam.", "It is done. Thanks Sam.",
         "It is done. Thanks.", "Give him my regards, Jay.", "Project update for Monday", "Good idea, Sam.",
+        "Hi Sam,\n\nIt is done.\n\nKind regards,\nJay", "Buy these. All of them.\n- milk\n- eggs",
     ])
     func leavesOtherTextAlone(said: String) {
         #expect(formal(said) == said)
@@ -74,6 +82,23 @@ import Testing
     func neverChangesAWord(said: String) {
         func words(_ text: String) -> [String] { Segmented(text).words.map(\.lower) }
         #expect(words(formal(said)) == words(said))
+    }
+
+    /// The same promise over every clean-up case. Doing it twice must also change nothing more.
+    @Test func keepsTheWordsOfEveryCleanupCase() throws {
+        struct Case: Decodable { var raw: String, accepted: [String] }
+        let file = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().appendingPathComponent("eval/cases/public/cleanup.jsonl")
+        let lines = try String(contentsOf: file, encoding: .utf8).split(separator: "\n")
+        #expect(lines.count > 100)
+        for line in lines {
+            let item = try JSONDecoder().decode(Case.self, from: Data(line.utf8))
+            for text in [item.raw] + item.accepted {
+                let styled = formal(text)
+                #expect(Segmented(styled).words.map(\.lower) == Segmented(text).words.map(\.lower))
+                #expect(formal(styled) == styled)
+            }
+        }
     }
 
     @Test func dropsOnlyAPlainFullStop() {
